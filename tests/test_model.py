@@ -92,13 +92,14 @@ def test_unknown_issue_and_non_integer_priority_are_rejected(model_endpoint: Any
 
 
 def test_clause_outside_pool_and_gap_with_clause_are_rejected(model_endpoint: Any) -> None:
-    output = output_from(model_endpoint)
+    original = output_from(model_endpoint)
+    output = json.loads(json.dumps(original))
     output["items"][0]["clause_ids"] = ["C3"]
     model_endpoint.content = json.dumps(output, ensure_ascii=False)
     with pytest.raises(ModelOutputError, match="clause_pool 之外"):
         run_model_warning(sample())
 
-    output = output_from(model_endpoint)
+    output = json.loads(json.dumps(original))
     output["items"][1]["clause_ids"] = ["C5"]
     model_endpoint.content = json.dumps(output, ensure_ascii=False)
     with pytest.raises(ModelOutputError, match="必须为空"):
