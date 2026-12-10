@@ -1,4 +1,4 @@
-"""Business orchestration for kezhuanzhai: facts, model warning, confirm, export."""
+"""Business orchestration for convertible_alert: facts, model warning, confirm, export."""
 from __future__ import annotations
 
 import hashlib
@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-from kezhuanzhai.domain.analysis import FactInputError, compute_hard_facts, normalize_focus
-from kezhuanzhai.domain.model import (
+from convertible_alert.domain.analysis import FactInputError, compute_hard_facts, normalize_focus
+from convertible_alert.domain.model import (
     ARTIFACT_KIND,
     MODEL_TASK,
     ModelConfigError,
@@ -18,8 +18,8 @@ from kezhuanzhai.domain.model import (
     request_model_warning,
     validate_model_output,
 )
-from kezhuanzhai.domain.render import render_markdown
-from kezhuanzhai.domain.store import StoreError, get_by_case, get_by_id, save_warning
+from convertible_alert.domain.render import render_markdown
+from convertible_alert.domain.store import StoreError, get_by_case, get_by_id, save_warning
 
 REQUIRED_FIELDS = ("case_id", "title", "context", "facts", "sources", "user_focus")
 
@@ -220,7 +220,7 @@ def load_document(path: Path) -> dict[str, Any]:
 
 
 def artifact_dir() -> Path:
-    configured = os.getenv("KEZHUANZHAI_ARTIFACT_DIR", "").strip()
+    configured = os.getenv("CONVERTIBLE_ALERT_ARTIFACT_DIR", "").strip()
     if configured:
         return Path(configured).expanduser()
     return Path.cwd() / "artifacts"

@@ -22,10 +22,10 @@ The model selects from rule-generated issues, maps clauses from each issue's `cl
 python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-python -m kezhuanzhai intake --input examples/kezhuanzhai-case.json --out facts.json
-python -m kezhuanzhai warn --input examples/kezhuanzhai-case.json --out warning.json
-python -m kezhuanzhai confirm --review warning.json --out-dir artifacts
-uvicorn kezhuanzhai.iface.web:app --reload
+python -m convertible_alert intake --input examples/convertible-alert-case.json --out facts.json
+python -m convertible_alert warn --input examples/convertible-alert-case.json --out warning.json
+python -m convertible_alert confirm --review warning.json --out-dir artifacts
+uvicorn convertible_alert.iface.web:app --reload
 ```
 
 Configure `LLM_BASE_URL`, `LLM_MODEL`, optional `LLM_API_KEY`/`LLM_TIMEOUT` before calling the model. The endpoint must implement OpenAI-compatible `POST /chat/completions`.

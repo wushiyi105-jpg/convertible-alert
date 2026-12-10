@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓属于 `next40-20261210`，任务 ID `next40-03-kezhuanzhai-20261210`。
+本仓属于 `next40-20261210`，任务 ID `next40-03-convertible-alert-20261210`。
 
 ## 必读
 
@@ -10,8 +10,8 @@
 
 ## 工程入口
 
-- CLI：`python -m kezhuanzhai intake --input examples/kezhuanzhai-case.json`；`warn` 调用运行时模型
-- Web：`uvicorn kezhuanzhai.iface.web:app`
+- CLI：`python -m convertible_alert intake --input examples/convertible-alert-case.json`；`warn` 调用运行时模型
+- Web：`uvicorn convertible_alert.iface.web:app`
 - 测试：`pytest -q`
 - 静态检查：`ruff check .`
 

@@ -1,4 +1,4 @@
-"""Shared synthetic OpenAI-compatible endpoint for kezhuanzhai tests."""
+"""Shared synthetic OpenAI-compatible endpoint for convertible_alert tests."""
 from __future__ import annotations
 
 import json

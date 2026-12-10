@@ -1,4 +1,4 @@
-"""Contract tests for kezhuanzhai clause-event facts and input validation."""
+"""Contract tests for convertible_alert clause-event facts and input validation."""
 from __future__ import annotations
 
 import json
@@ -8,12 +8,12 @@ from typing import Any
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from kezhuanzhai.domain.engine import CaseValidationError, build_draft, canonical_digest
-from kezhuanzhai.iface.cli import app
-from kezhuanzhai.iface.web import app as web_app
+from convertible_alert.domain.engine import CaseValidationError, build_draft, canonical_digest
+from convertible_alert.iface.cli import app
+from convertible_alert.iface.web import app as web_app
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE_PATH = ROOT / "examples" / "kezhuanzhai-case.json"
+SAMPLE_PATH = ROOT / "examples" / "convertible-alert-case.json"
 runner = CliRunner()
 client = TestClient(web_app)
 
@@ -24,7 +24,7 @@ def sample() -> dict[str, Any]:
 
 def test_sample_is_synthetic_and_complete() -> None:
     case = sample()
-    assert case["case_id"] == "kezhuanzhai-synthetic-001"
+    assert case["case_id"] == "convertible-alert-synthetic-001"
     assert case["facts"]["synthetic"] is True
     assert len(case["facts"]["clauses"]) == 4
     assert len(case["sources"]) == 2

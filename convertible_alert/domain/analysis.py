@@ -579,7 +579,7 @@ def compute_hard_facts(case: dict[str, Any]) -> dict[str, Any]:
     )
     focus = normalize_focus(case.get("user_focus"))
     payload = {
-        "schema": "kezhuanzhai.hard_facts.v1",
+        "schema": "convertible_alert.hard_facts.v1",
         "case_id": _text(case.get("case_id"), "case_id"),
         "issuer": _text(case["facts"].get("issuer", bond["name"]), "facts.issuer"),
         "as_of": bond["as_of"],

@@ -31,14 +31,14 @@
 python -m venv .venv
 . .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-python -m kezhuanzhai intake --input examples/kezhuanzhai-case.json --out facts.json
-python -m kezhuanzhai warn --input examples/kezhuanzhai-case.json --out warning.json
-python -m kezhuanzhai confirm --review warning.json --out-dir artifacts
-python -m kezhuanzhai show --case-id kezhuanzhai-synthetic-001
-uvicorn kezhuanzhai.iface.web:app --reload
+python -m convertible_alert intake --input examples/convertible-alert-case.json --out facts.json
+python -m convertible_alert warn --input examples/convertible-alert-case.json --out warning.json
+python -m convertible_alert confirm --review warning.json --out-dir artifacts
+python -m convertible_alert show --case-id convertible-alert-synthetic-001
+uvicorn convertible_alert.iface.web:app --reload
 ```
 
-运行模型前按 `.env.example` 配置 `LLM_BASE_URL`、`LLM_MODEL`，可选 `LLM_API_KEY`、`LLM_TIMEOUT`。模型接口须兼容 OpenAI `POST /chat/completions`。`KEZHUANZHAI_DB` 与 `KEZHUANZHAI_ARTIFACT_DIR` 可覆盖默认存储位置。
+运行模型前按 `.env.example` 配置 `LLM_BASE_URL`、`LLM_MODEL`，可选 `LLM_API_KEY`、`LLM_TIMEOUT`。模型接口须兼容 OpenAI `POST /chat/completions`。`CONVERTIBLE_ALERT_DB` 与 `CONVERTIBLE_ALERT_ARTIFACT_DIR` 可覆盖默认存储位置。
 
 - CLI：`intake` 只算硬事实与候选事项；`warn` 调模型并写 `model_warned` 草稿；`confirm` 显式确认并幂等保存/导出；`show` 回读已确认预警单。
 - Web：`GET /` 工作台；`POST /api/intake`、`POST /api/warn`、`POST /api/confirm`；`GET /api/warnings/{case_id}` 回读；`/download/{id}.json|md` 下载；`GET /healthz`。
@@ -46,7 +46,7 @@ uvicorn kezhuanzhai.iface.web:app --reload
 
 ## 输入样例
 
-`examples/kezhuanzhai-case.json` 为合成契约样例。核心字段：
+`examples/convertible-alert-case.json` 为合成契约样例。核心字段：
 
 - `user_focus`：`redemption`/`revision`/`putback`/`maturity`/`gap`/`verification` 或对应中文；
 - `facts.bond`：转债代码、名称、存量规模、转股价、正股价、到期日；
@@ -64,7 +64,7 @@ uvicorn kezhuanzhai.iface.web:app --reload
 ## 目录
 
 ```text
-kezhuanzhai/
+convertible_alert/
   domain/       硬事实、模型调用与门禁、SQLite、Markdown 导出、业务编排
   iface/        Typer CLI / FastAPI Web
   templates/    可操作 Web 工作台

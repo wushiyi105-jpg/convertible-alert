@@ -1,4 +1,4 @@
-"""FastAPI entry point for kezhuanzhai: intake, model warning, confirm and downloads."""
+"""FastAPI entry point for convertible_alert: intake, model warning, confirm and downloads."""
 from __future__ import annotations
 
 import json
@@ -10,8 +10,8 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from kezhuanzhai import __version__
-from kezhuanzhai.domain.engine import (
+from convertible_alert import __version__
+from convertible_alert.domain.engine import (
     CaseValidationError,
     ModelConfigError,
     ModelOutputError,
@@ -26,15 +26,15 @@ from kezhuanzhai.domain.engine import (
     run_model_warning,
     write_artifacts,
 )
-from kezhuanzhai.domain.render import render_markdown
+from convertible_alert.domain.render import render_markdown
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
-app = FastAPI(title="kezhuanzhai 转债预警", version=__version__)
+app = FastAPI(title="convertible_alert 转债预警", version=__version__)
 
 
 def _sample_text() -> str:
-    sample = BASE_DIR.parent / "examples" / "kezhuanzhai-case.json"
+    sample = BASE_DIR.parent / "examples" / "convertible-alert-case.json"
     try:
         return sample.read_text(encoding="utf-8")
     except OSError:

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
-from kezhuanzhai.domain.analysis import allowed_numbers
+from convertible_alert.domain.analysis import allowed_numbers
 
 MODEL_TASK = "把公告条款映射到触发事件，识别待补条款和需核实的触发风险"
 ARTIFACT_KIND = "条款事件预警单"
@@ -112,7 +112,7 @@ def _post_json(payload: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "User-Agent": "kezhuanzhai-model-client",
+        "User-Agent": "convertible-alert-model-client",
     }
     if cfg["api_key"]:
         headers["Authorization"] = "Bearer " + cfg["api_key"]

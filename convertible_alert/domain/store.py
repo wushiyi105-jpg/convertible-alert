@@ -15,10 +15,10 @@ class StoreError(RuntimeError):
 
 
 def db_path() -> Path:
-    configured = os.getenv("KEZHUANZHAI_DB", "").strip()
+    configured = os.getenv("CONVERTIBLE_ALERT_DB", "").strip()
     if configured:
         return Path(configured).expanduser()
-    return Path.cwd() / "data" / "kezhuanzhai.db"
+    return Path.cwd() / "data" / "convertible_alert.db"
 
 
 def _connect() -> sqlite3.Connection:

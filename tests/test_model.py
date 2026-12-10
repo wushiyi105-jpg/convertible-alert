@@ -1,4 +1,4 @@
-"""Model path, guards and no-fake-success tests for kezhuanzhai."""
+"""Model path, guards and no-fake-success tests for convertible_alert."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from kezhuanzhai.domain.engine import (
+from convertible_alert.domain.engine import (
     ModelConfigError,
     ModelOutputError,
     ModelTransportError,
@@ -16,10 +16,10 @@ from kezhuanzhai.domain.engine import (
     get_warning,
     run_model_warning,
 )
-from kezhuanzhai.domain.model import model_status, validate_model_output
+from convertible_alert.domain.model import model_status, validate_model_output
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE_PATH = ROOT / "examples" / "kezhuanzhai-case.json"
+SAMPLE_PATH = ROOT / "examples" / "convertible-alert-case.json"
 
 
 def sample() -> dict[str, Any]:
@@ -33,7 +33,7 @@ def output_from(server: Any) -> dict[str, Any]:
 def test_model_maps_clauses_and_sorts_by_priority(
     model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("KEZHUANZHAI_DB", str(tmp_path / "warnings.db"))
+    monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
     document = run_model_warning(sample())
     warning = document["warning"]
     assert document["status"] == "model_warned"
@@ -65,7 +65,7 @@ def test_model_maps_clauses_and_sorts_by_priority(
 def test_confirmation_is_idempotent(
     model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("KEZHUANZHAI_DB", str(tmp_path / "warnings.db"))
+    monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
     document = run_model_warning(sample())
     first, created = confirm_warning(document)
     second, created_again = confirm_warning(document)
@@ -196,17 +196,17 @@ def test_no_model_config_fails_without_output(
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
     monkeypatch.delenv("LLM_API_KEY", raising=False)
-    monkeypatch.setenv("KEZHUANZHAI_DB", str(tmp_path / "warnings.db"))
+    monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
     with pytest.raises(ModelConfigError):
         run_model_warning(sample())
-    assert get_warning("kezhuanzhai-synthetic-001") is None
+    assert get_warning("convertible-alert-synthetic-001") is None
     assert model_status()["configured"] is False
 
 
 def test_tampered_output_is_rejected_on_confirm(
     model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("KEZHUANZHAI_DB", str(tmp_path / "warnings.db"))
+    monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
     document = run_model_warning(sample())
     document["model_output"]["items"][0]["judgement"] = "确认前被偷偷改过"
     with pytest.raises(ModelOutputError, match="确认前被修改"):
@@ -216,7 +216,7 @@ def test_tampered_output_is_rejected_on_confirm(
 def test_tampered_hard_facts_are_rejected_on_confirm(
     model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("KEZHUANZHAI_DB", str(tmp_path / "warnings.db"))
+    monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
     document = run_model_warning(sample())
     document["hard_facts"]["bond"]["stock_price"] = 99.0
     with pytest.raises(ModelOutputError, match="硬事实被修改"):
