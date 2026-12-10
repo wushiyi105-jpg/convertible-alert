@@ -1,4 +1,4 @@
-"""Stage-A contract tests for kezhuanzhai."""
+"""Contract tests for kezhuanzhai clause-event facts and input validation."""
 from __future__ import annotations
 
 import json
@@ -26,15 +26,54 @@ def test_sample_is_synthetic_and_complete() -> None:
     case = sample()
     assert case["case_id"] == "kezhuanzhai-synthetic-001"
     assert case["facts"]["synthetic"] is True
-    assert case["sources"]
+    assert len(case["facts"]["clauses"]) == 4
+    assert len(case["sources"]) == 2
+    assert case["user_focus"] == ["下修触发", "待补条款", "触发风险"]
 
 
-def test_draft_is_model_pending_and_keeps_source_refs() -> None:
+def test_draft_has_events_issues_and_focus() -> None:
     draft = build_draft(sample())
-    assert draft["status"] == "model_pending"
+    hard = draft["hard_facts"]
+    assert draft["status"] == "facts_ready"
     assert draft["artifact_kind"] == "条款事件预警单"
-    assert draft["source_refs"]
+    assert hard["issue_count"] == 5
+    assert hard["mapping_issue_count"] == 2
+    assert hard["gap_issue_count"] == 1
+    assert hard["risk_issue_count"] == 2
+    assert hard["user_focus"] == ["revision", "gap", "verification"]
+    assert hard["focus_points"][0]["label"] == "下修触发"
     assert len(draft["input_sha256"]) == 64
+
+
+def test_trigger_statuses_are_deterministic() -> None:
+    hard = build_draft(sample())["hard_facts"]
+    status = {event["event_id"]: event["status"] for event in hard["events"]}
+    assert status == {
+        "EV_FORCED": "not_triggered",
+        "EV_REVISION": "triggered",
+        "EV_PUTBACK": "watch",
+        "EV_MATURITY": "watch",
+    }
+    revision = next(event for event in hard["events"] if event["event_id"] == "EV_REVISION")
+    assert revision["observed_days"] == 21
+    assert revision["required_days"] == 15
+    assert "71.0%" in revision["display"]
+
+
+def test_gap_and_risk_candidates_are_bound_to_clauses() -> None:
+    hard = build_draft(sample())["hard_facts"]
+    issues = {issue["issue_id"]: issue for issue in hard["issues"]}
+    gap = issues["GAP_MATURITY"]
+    assert gap["kind"] == "gap"
+    assert gap["clause_pool"] == []
+    assert gap["available_generic_clause_ids"] == ["C5"]
+    assert "settlement" in gap["missing_elements"]
+    risk = issues["RISK_REVISION_BOARD"]
+    assert risk["kind"] == "risk"
+    assert risk["clause_id"] == "C2"
+    assert risk["missing_elements"] == ["board_resolution"]
+    assert risk["missing_element_labels"] == ["董事会决议程序"]
+    assert issues["MAP_REVISION"]["specific_clause_ids"] == ["C2"]
 
 
 def test_missing_sources_is_rejected() -> None:
@@ -48,21 +87,56 @@ def test_missing_sources_is_rejected() -> None:
         raise AssertionError("empty sources must be rejected")
 
 
+def test_unknown_source_is_rejected() -> None:
+    case = sample()
+    case["facts"]["clauses"][0]["source_id"] = "S9"
+    try:
+        build_draft(case)
+    except CaseValidationError as exc:
+        assert "source_id" in str(exc)
+    else:
+        raise AssertionError("unknown source must be rejected")
+
+
+def test_duplicate_clause_id_is_rejected() -> None:
+    case = sample()
+    case["facts"]["clauses"][1]["clause_id"] = "C1"
+    try:
+        build_draft(case)
+    except CaseValidationError as exc:
+        assert "条款 id 重复" in str(exc)
+    else:
+        raise AssertionError("duplicate clause id must be rejected")
+
+
+def test_out_of_range_price_is_rejected() -> None:
+    case = sample()
+    case["facts"]["bond"]["stock_price"] = -1
+    try:
+        build_draft(case)
+    except CaseValidationError as exc:
+        assert "不能小于" in str(exc)
+    else:
+        raise AssertionError("negative price must be rejected")
+
+
 def test_digest_is_stable() -> None:
     case = sample()
     assert canonical_digest(case) == canonical_digest(sample())
 
 
-def test_cli_writes_draft(tmp_path: Path) -> None:
-    out = tmp_path / "draft.json"
+def test_cli_writes_facts(tmp_path: Path) -> None:
+    out = tmp_path / "facts.json"
     result = runner.invoke(app, ["intake", "--input", str(SAMPLE_PATH), "--out", str(out)])
     assert result.exit_code == 0, result.output
-    assert json.loads(out.read_text(encoding="utf-8"))["status"] == "model_pending"
+    draft = json.loads(out.read_text(encoding="utf-8"))
+    assert draft["status"] == "facts_ready"
+    assert draft["hard_facts"]["issue_count"] == 5
 
 
 def test_web_intake_rejects_empty_sources() -> None:
     case = sample()
     case["sources"] = []
-    response = client.post("/intake", json=case)
+    response = client.post("/api/intake", json=case)
     assert response.status_code == 422
     assert "sources" in response.json()["detail"]

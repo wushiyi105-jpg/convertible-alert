@@ -1,18 +1,20 @@
-# 转债预警
+# Convertible Bond Clause Warning
 
-专注单品种条款工程，非组合投研. This repository is an independent task tool for the "金融/投资" domain, not a generic chat wrapper.
+Single-bond clause-to-event mapping, gap detection, and trigger-risk verification. Not portfolio research, and not a generic chat wrapper.
 
 ## Stage
 
-Stage A: original repository skeleton. The runtime model path is not implemented yet. The CLI and Web entry points currently validate input, summarize deterministic facts, and emit a `model_pending` draft only. Stage B will add the real model call, confirmation, persistence, and export.
+Stage B basic loop is implemented: deterministic price thresholds, trading-day counts, remaining maturity, clause pools, missing-clause candidates, and verification-risk candidates. A runtime OpenAI-compatible model selects clause mappings, gaps, and verification items, then supplies priority, reasoning, checks, and next actions. A user must explicitly confirm before the sheet is stored idempotently and exported as JSON/Markdown. CLI and Web can both accept a task, execute it, and return a result.
+
+Stage C multi-page UI, four capabilities, container delivery, and the 85-point self-check are not started. This repository must not be marked as fully self-checked.
 
 ## Core model task
 
-> 把公告条款映射到触发事件，识别待补条款和需核实的触发风险
+> Map announcement clauses to trigger events, identify missing clauses and trigger risks that need verification.
 
-Formal artifact: 条款事件预警单
+Formal artifact: Clause Event Warning Sheet (JSON/Markdown).
 
-The model performs semantic judgement, evidence selection, attribution, routing, or generation. Amounts, ratios, thresholds, and eligibility are computed by code first and cannot be rewritten by the model. Missing model configuration, timeouts, invalid output, and unknown references keep an explicit failure state; they never fabricate success.
+The model selects from rule-generated issues, maps clauses from each issue's `clause_pool`, identifies gaps and verification risks, and explains next actions. Thresholds, trading-day counts, maturity days, required clause elements, and candidate issues are computed by code and cannot be changed by the model.
 
 ## Quick start
 
@@ -20,9 +22,24 @@ The model performs semantic judgement, evidence selection, attribution, routing,
 python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-python -m kezhuanzhai intake --input examples/kezhuanzhai-case.json --out draft.json
+python -m kezhuanzhai intake --input examples/kezhuanzhai-case.json --out facts.json
+python -m kezhuanzhai warn --input examples/kezhuanzhai-case.json --out warning.json
+python -m kezhuanzhai confirm --review warning.json --out-dir artifacts
 uvicorn kezhuanzhai.iface.web:app --reload
 ```
+
+Configure `LLM_BASE_URL`, `LLM_MODEL`, optional `LLM_API_KEY`/`LLM_TIMEOUT` before calling the model. The endpoint must implement OpenAI-compatible `POST /chat/completions`.
+
+## Failure semantics
+
+- Missing model configuration: CLI exit 3, Web HTTP 503; no formal object.
+- Endpoint non-2xx or unreachable: explicit failure; input and hard facts are kept.
+- Invalid JSON, unknown issue, clause outside the pool, clause supplied for gap/risk, unknown source/evidence, source-evidence mismatch, uncovered user focus, or unsupported number: rejected and not saved.
+- Modified model output or hard facts before confirmation: rejected; duplicate confirmation for the same `(case_id, input_sha256)` takes effect once.
+
+## Boundaries
+
+Synthetic fixtures are not real issuers, live market data, or exchange rules. Formal use requires the official prospectus, applicable exchange rules, a dated source, and professional review. This tool is not investment, trading, or legal advice.
 
 ## Author
 

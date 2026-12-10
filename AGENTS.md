@@ -10,7 +10,7 @@
 
 ## 工程入口
 
-- CLI：`python -m kezhuanzhai intake --input examples/kezhuanzhai-case.json`
+- CLI：`python -m kezhuanzhai intake --input examples/kezhuanzhai-case.json`；`warn` 调用运行时模型
 - Web：`uvicorn kezhuanzhai.iface.web:app`
 - 测试：`pytest -q`
 - 静态检查：`ruff check .`

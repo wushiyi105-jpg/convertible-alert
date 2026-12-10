@@ -1,40 +1,78 @@
 {
   "case_id": "kezhuanzhai-synthetic-001",
-  "title": "转债预警",
-  "context": "合成输入，仅用于建仓与契约测试；正式任务须替换为真实授权数据并标注来源版本。",
+  "title": "合成转债条款事件预警",
+  "context": "合成样例：单只可转债的公告条款映射与触发预警，仅用于契约与流程测试；不代表真实发行人、实时行情或交易所规则。",
+  "user_focus": [
+    "下修触发",
+    "待补条款",
+    "触发风险"
+  ],
   "facts": {
     "synthetic": true,
-    "scenario": "合成样例：转债预警；仅用于建仓与契约测试，不代表真实业务记录",
-    "reporting_period": "2026Q3",
-    "currency": "CNY",
-    "statement_lines": [
+    "issuer": "合成新材料股份有限公司",
+    "as_of": "2026-09-30",
+    "bond": {
+      "code": "KZZ001",
+      "name": "合成转债",
+      "outstanding_cny": 500000000,
+      "conversion_price": 10.0,
+      "stock_price": 7.1,
+      "maturity_date": "2027-06-30"
+    },
+    "market": {
+      "source_id": "S2",
+      "trading_days_window": 30,
+      "close_above_130_days": 0,
+      "close_below_80_days": 21,
+      "close_below_70_days": 0
+    },
+    "clauses": [
       {
-        "item": "营业收入",
-        "value": 1200000,
-        "unit": "CNY"
+        "clause_id": "C1",
+        "title": "有条件赎回条款",
+        "text": "在本次可转债转股期内，如果公司股票连续三十个交易日中至少十五个交易日的收盘价格不低于当期转股价格的130%，公司有权按约定价格赎回全部或部分未转股的可转债。",
+        "event_tags": ["EV_FORCED"],
+        "elements": ["trigger_window", "threshold", "redemption_price"],
+        "source_id": "S1"
       },
       {
-        "item": "经营现金流",
-        "value": 180000,
-        "unit": "CNY"
-      }
-    ],
-    "ratio_table": [
+        "clause_id": "C2",
+        "title": "转股价格向下修正条款",
+        "text": "在本次可转债存续期间，当公司股票在任意连续三十个交易日中至少有十五个交易日的收盘价低于当期转股价格的80%时，公司董事会可以提出转股价格向下修正方案。",
+        "event_tags": ["EV_REVISION"],
+        "elements": ["trigger_window", "threshold", "implementation"],
+        "source_id": "S1"
+      },
       {
-        "name": "毛利率",
-        "value": 0.31,
-        "unit": "ratio"
+        "clause_id": "C3",
+        "title": "有条件回售条款",
+        "text": "在本次可转债最后两个计息年度，如果公司股票连续三十个交易日收盘价格低于当期转股价格的70%，可转债持有人有权将其持有的可转债全部或部分回售给公司。",
+        "event_tags": ["EV_PUTBACK"],
+        "elements": ["trigger_window", "threshold"],
+        "source_id": "S1"
+      },
+      {
+        "clause_id": "C5",
+        "title": "其他触发事项",
+        "text": "其他可能影响可转债存续、转股、回售或兑付的事项，按照募集说明书和交易所相关规定处理。",
+        "event_tags": ["all"],
+        "elements": [],
+        "source_id": "S1"
       }
     ]
   },
   "sources": [
     {
-      "name": "转债预警合成样例",
-      "version": "2026-12-10",
-      "note": "synthetic fixture"
+      "id": "S1",
+      "name": "合成可转债募集说明书条款摘录",
+      "version": "2026-06-30",
+      "note": "synthetic fixture; clause text is abridged and not legal advice"
+    },
+    {
+      "id": "S2",
+      "name": "合成交易所行情与交易日统计",
+      "version": "2026-09-30",
+      "note": "synthetic fixture; market counts are illustrative"
     }
-  ],
-  "user_preferences": [
-    "待阶段 B 由用户输入补充"
   ]
 }
