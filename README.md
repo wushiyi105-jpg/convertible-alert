@@ -4,9 +4,9 @@
 
 ## 当前阶段
 
-阶段 B 基础闭环已实现：规则先复算价格阈值、交易日计数、剩余期限与条款必备要素，生成条款池、待补条款和风险候选；运行时 OpenAI 兼容模型从候选事项中选择条款映射、缺口判断和核实事项，并给出优先级、判断、需核实事项与下一步动作；用户显式确认后幂等保存并导出 JSON/Markdown 预警单。CLI 与 Web 都能独立接任务、执行并返回结果；未配置模型、超时、非法输出或未知引用时显式失败，不伪造成功。
+阶段 C 已实现：在原有「规则先算、模型选择」的基础上，新增 6 个只读工具与「先查后定」规划协议——运行时模型每轮只能调用一个工具或输出最终预警单，输出 final 前必须至少成功调用一次工具，最多 5 步；每步观测与最终输出都有 SHA 可审计。条款映射、缺口判断、核实说明与预警单生成仍由同一模型在一次任务中完成，用户显式确认后幂等保存并导出 JSON/Markdown。CLI 与 Web 都能独立接任务、执行并返回结果；未配置模型、超时、非法输出、未知工具/参数或先 final 后查时显式失败，不伪造成功。
 
-最终自检与阶段 C 的多页 UI、四能力、容器及 85 分评分尚未开始；本仓不能标记为“自检完成”。
+多页 UI（落地/工作台/预警单库/详情/模型对照/BYOK 设置/帮助）、BYOK 加密存储与掩码、合成 HTTP 自检与 85 分评分见 `docs/PAGES.md`、`docs/SELF_CHECK.md`。
 
 ## 核心模型任务
 
@@ -33,15 +33,16 @@ python -m venv .venv
 pip install -e ".[dev]"
 python -m convertible_alert intake --input examples/convertible-alert-case.json --out facts.json
 python -m convertible_alert warn --input examples/convertible-alert-case.json --out warning.json
-python -m convertible_alert confirm --review warning.json --out-dir artifacts
+python -m convertible_alert agent --input examples/convertible-alert-case.json --out agent-warning.json
+python -m convertible_alert confirm --review agent-warning.json --out-dir artifacts
 python -m convertible_alert show --case-id convertible-alert-synthetic-001
 uvicorn convertible_alert.iface.web:app --reload
 ```
 
 运行模型前按 `.env.example` 配置 `LLM_BASE_URL`、`LLM_MODEL`，可选 `LLM_API_KEY`、`LLM_TIMEOUT`。模型接口须兼容 OpenAI `POST /chat/completions`。`CONVERTIBLE_ALERT_DB` 与 `CONVERTIBLE_ALERT_ARTIFACT_DIR` 可覆盖默认存储位置。
 
-- CLI：`intake` 只算硬事实与候选事项；`warn` 调模型并写 `model_warned` 草稿；`confirm` 显式确认并幂等保存/导出；`show` 回读已确认预警单。
-- Web：`GET /` 工作台；`POST /api/intake`、`POST /api/warn`、`POST /api/confirm`；`GET /api/warnings/{case_id}` 回读；`/download/{id}.json|md` 下载；`GET /healthz`。
+- CLI：`intake` 只算硬事实与候选事项；`warn` 单轮调模型并写 `model_warned` 草稿；`agent` 先查后定（工具轨迹入库）；`confirm` 显式确认并幂等保存/导出；`show` 回读已确认预警单。
+- Web：`/` 落地；`/app` 工作台；`/cases` 预警单库；`/cases/{case_id}` 详情；`/assistant` 模型对照；`/settings/ai` BYOK 设置；`/help` 帮助。API：`POST /api/intake`、`/api/warn`、`/api/agent`、`/api/confirm`；`GET /api/warnings/{case_id}`、`/api/cases`、`/api/stats`、`/api/settings`；`POST /api/settings`、`/api/settings/probe`、`/api/settings/clear`；`/download/{id}.json|md`；`GET /healthz`。
 - 退出码：输入错误 2；模型未配置/端点失败/输出非法 3；确认失败 4。
 
 ## 输入样例

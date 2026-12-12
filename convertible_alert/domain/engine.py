@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from convertible_alert.domain.analysis import FactInputError, compute_hard_facts, normalize_focus
 from convertible_alert.domain.model import (
@@ -14,12 +15,16 @@ from convertible_alert.domain.model import (
     ModelConfigError,
     ModelOutputError,
     ModelTransportError,
+    chat_json,
     model_status,
+    now_iso,
     request_model_warning,
     validate_model_output,
 )
+from convertible_alert.domain.plan import PlanError, run_plan, validate_plan
 from convertible_alert.domain.render import render_markdown
 from convertible_alert.domain.store import StoreError, get_by_case, get_by_id, save_warning
+from convertible_alert.domain.tools import TOOL_STEP_LIMIT, TOOL_VERSION
 
 REQUIRED_FIELDS = ("case_id", "title", "context", "facts", "sources", "user_focus")
 
@@ -133,6 +138,82 @@ def run_model_warning(case: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _capability_ledger(warning: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "judgement": {
+            "field": "warning.items[].judgement",
+            "items": warning["selected_count"],
+            "note": "逐项说明条款到事件的映射、缺口或风险判断",
+        },
+        "explanation": {
+            "field": "warning.items[].verification_note",
+            "items": warning["selected_count"],
+            "note": "逐项写明仍需人工核实的事项与不确定性",
+        },
+        "generation": {
+            "field": "warning + artifact",
+            "artifact_kind": ARTIFACT_KIND,
+            "items": warning["selected_count"],
+            "note": "生成可确认、可导出的条款事件预警单",
+        },
+        "planning": {
+            "protocol": "tool-then-final",
+            "tool_version": TOOL_VERSION,
+            "tool_step_limit": TOOL_STEP_LIMIT,
+            "step_count": plan["step_count"],
+            "tools_used": plan["tools_used"],
+            "trace": "plan.trace",
+        },
+    }
+
+
+def run_agent_warning(case: dict[str, Any]) -> dict[str, Any]:
+    """Run the tool-then-final agent; the model must inspect facts before deciding."""
+    validate_case(case)
+    hard_facts = _facts(case)
+    status = model_status()
+    if not status.get("configured"):
+        raise ModelConfigError(status.get("reason", "模型未配置"))
+    plan = run_plan(
+        lambda messages: chat_json(messages)[0],
+        hard_facts,
+        validate_model_output,
+    )
+    warning = plan["warning"]
+    run = {
+        "run_id": str(uuid4()),
+        "provider": "openai-compatible",
+        "model": status["model"],
+        "host": status["host"],
+        "request_sha256": plan["messages_sha256"],
+        "output_sha256": warning["output_sha256"],
+        "created_at": now_iso(),
+        "temperature": 0,
+        "steps": plan["step_count"],
+        "tool_version": TOOL_VERSION,
+    }
+    return {
+        "schema_version": "0.3",
+        "case_id": case["case_id"].strip(),
+        "status": "model_warned",
+        "stage": "agent",
+        "artifact_kind": ARTIFACT_KIND,
+        "model_task": MODEL_TASK,
+        "input_sha256": canonical_digest(case),
+        "source_refs": source_refs(case),
+        "hard_facts": hard_facts,
+        "model_run": run,
+        "model_output": plan["output"],
+        "warning": warning,
+        "plan": {key: value for key, value in plan.items() if key != "output"},
+        "capabilities": _capability_ledger(warning, plan),
+        "notice": (
+            "模型先通过只读工具查看事件、条款、候选事项与必备要素，再生成预警单；"
+            "结果已通过 schema、映射、要素缺口、来源和数字校验，但尚未正式保存。"
+        ),
+    }
+
+
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ModelOutputError(message)
@@ -177,6 +258,14 @@ def confirm_warning(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         "确认前硬事实被修改",
     )
     normalized = validate_model_output(document["model_output"], hard_facts)
+    stage = document.get("stage", "base")
+    plan_payload = document.get("plan")
+    if stage == "agent":
+        _require(plan_payload is not None, "agent 结果缺少 plan")
+        try:
+            validate_plan(plan_payload, normalized)
+        except PlanError as exc:
+            raise ModelOutputError(f"规划轨迹校验失败：{exc}") from exc
     run = document["model_run"]
     _require(isinstance(run, dict), "model_run 无效")
     for key in ("run_id", "model", "host", "request_sha256", "output_sha256", "created_at"):
@@ -193,9 +282,10 @@ def confirm_warning(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
             f"source_refs[{index}] 无效",
         )
     final = {
-        "schema_version": "0.2",
+        "schema_version": "0.3" if stage == "agent" else "0.2",
         "case_id": case_id.strip(),
         "status": "confirmed",
+        "stage": stage,
         "artifact_kind": ARTIFACT_KIND,
         "input_sha256": input_sha,
         "source_refs": sources,
@@ -209,6 +299,11 @@ def confirm_warning(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
             "不构成投资建议、交易建议或法律意见。"
         ),
     }
+    if stage == "agent":
+        final["plan"] = plan_payload
+        final["capabilities"] = document.get("capabilities") or _capability_ledger(
+            normalized, plan_payload
+        )
     return save_warning(final)
 
 
@@ -259,6 +354,7 @@ __all__ = [
     "ModelConfigError",
     "ModelOutputError",
     "ModelTransportError",
+    "PlanError",
     "StoreError",
     "artifact_dir",
     "build_draft",
@@ -269,6 +365,7 @@ __all__ = [
     "load_case",
     "load_document",
     "model_status",
+    "run_agent_warning",
     "run_model_warning",
     "source_refs",
     "validate_case",

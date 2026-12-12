@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}工作台 · 转债预警{% endblock %}
+{% block content %}
+<div class="kpi">
+  <div class="card"><div class="label">候选事项</div><div class="value" id="kpi-issues">—</div></div>
+  <div class="card"><div class="label">触发 / 观察事件</div><div class="value" id="kpi-events">—</div></div>
+  <div class="card"><div class="label">已确认预警单</div><div class="value" id="kpi-records">—</div></div>
+  <div class="card"><div class="label">模型</div><div class="value" id="kpi-model">—</div></div>
+</div>
+<div class="grid two" style="margin-top:16px">
+  <section class="card">
+    <h1>工作台</h1>
+    <p>载入单只转债的公告条款与行情统计，先复算硬事实，再让模型按「先查后定」输出预警单。</p>
+    <label for="case-input">案例 JSON</label>
+    <textarea id="case-input" spellcheck="false">{{ sample_json }}</textarea>
+    <div class="actions">
+      <button id="load-sample" class="secondary" type="button">载入合成样例</button>
+      <button id="intake" class="ghost" type="button">只复算硬事实</button>
+      <button id="agent" type="button">运行模型（先查后定）</button>
+    </div>
+    <p class="meta" id="model-line">模型状态：
+      {% if model_status.configured %}已配置 {{ model_status.model }}{% else %}{{ model_status.reason }}{% endif %}</p>
+  </section>
+  <section class="card">
+    <h2 id="result-title">执行结果</h2>
+    <div id="message" class="notice">等待载入案例。</div>
+    <div id="result"></div>
+    <div id="result-actions" class="actions"></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const input = document.getElementById('case-input');
+const sampleText = input.value;
+const message = document.getElementById('message');
+const result = document.getElementById('result');
+const resultActions = document.getElementById('result-actions');
+let current = null;
+let savedId = null;
+
+function note(text, kind) {
+  message.className = 'notice' + (kind ? ' ' + kind : '');
+  message.textContent = text;
+}
+function renderDraft(draft) {
+  current = null;
+  savedId = null;
+  result.innerHTML = `<h2>硬事实</h2>${CA.bondTable(draft.hard_facts)}
+    <h2>触发事件</h2>${CA.eventsTable(draft.hard_facts)}
+    <h2>公告条款</h2>${CA.clausesTable(draft.hard_facts)}
+    <p class="meta">候选事项 ${draft.hard_facts.issue_count} 项；模型尚未运行。</p>`;
+  resultActions.innerHTML = '';
+  document.getElementById('kpi-issues').textContent = draft.hard_facts.issue_count;
+  document.getElementById('kpi-events').textContent =
+    draft.hard_facts.events.filter((e) => e.status !== 'not_triggered').length;
+  note('硬事实已复算，模型尚未运行。');
+}
+function renderAgent(document) {
+  current = document;
+  savedId = null;
+  result.innerHTML = CA.detailView(document);
+  resultActions.innerHTML = '<button id="confirm" type="button">确认并保存正式预警单</button>';
+  document.getElementById('confirm').addEventListener('click', onConfirm);
+  note('模型已通过工具查看事实并输出预警单，尚未正式保存。', 'ok');
+}
+async function onConfirm() {
+  if (!current) return;
+  try {
+    const saved = await CA.confirm(current);
+    savedId = saved.id;
+    current = saved.review;
+    result.innerHTML = CA.detailView(current);
+    resultActions.innerHTML = `<span class="pill ok">已确认 ${saved.created ? '新增' : '命中已有'}</span>
+      <a class="pill" href="${CA.esc(saved.json_url)}">下载 JSON</a>
+      <a class="pill" href="${CA.esc(saved.markdown_url)}">下载 Markdown</a>
+      <a class="pill" href="/cases/${CA.esc(saved.case_id)}">查看详情</a>`;
+    note('正式预警单已保存；重复确认同一输入不会重复生效。', 'ok');
+    loadStats();
+  } catch (error) { note('确认失败：' + error.message, 'error'); }
+}
+async function runIntake() {
+  let payload;
+  try { payload = JSON.parse(input.value); }
+  catch (error) { return note('JSON 解析失败：' + error.message, 'error'); }
+  try { renderDraft(await CA.api('/api/intake', payload)); }
+  catch (error) { note('输入或规则复算失败：' + error.message, 'error'); }
+}
+async function runAgent() {
+  let payload;
+  try { payload = JSON.parse(input.value); }
+  catch (error) { return note('JSON 解析失败：' + error.message, 'error'); }
+  note('正在调用运行时模型，模型会先查工具再输出…');
+  try { renderAgent(await CA.api('/api/agent', payload)); }
+ catch (error) { note('模型预警失败：' + error.message, 'error'); }
+}
+async function loadStats() {
+  try {
+    const stats = await CA.api('/api/stats');
+    document.getElementById('kpi-records').textContent = stats.records;
+    document.getElementById('kpi-model').textContent = stats.model.configured ? '已配置' : '未配置';
+  } catch (error) { /* keep placeholders */ }
+  try {
+    const draft = await CA.api('/api/intake', JSON.parse(sampleText));
+    document.getElementById('kpi-issues').textContent = draft.hard_facts.issue_count;
+    document.getElementById('kpi-events').textContent =
+      draft.hard_facts.events.filter((e) => e.status !== 'not_triggered').length;
+  } catch (error) { /* sample may be invalid; leave placeholders */ }
+}
+document.getElementById('load-sample').addEventListener('click', () => {
+  input.value = sampleText;
+  note('已载入合成样例。');
+});
+document.getElementById('intake').addEventListener('click', runIntake);
+document.getElementById('agent').addEventListener('click', runAgent);
+loadStats();
+</script>
+{% endblock %}

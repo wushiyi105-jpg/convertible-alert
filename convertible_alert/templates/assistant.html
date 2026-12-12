@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}模型对照 · 转债预警{% endblock %}
+{% block content %}
+<div class="grid two">
+  <section class="card">
+    <h1>模型对照</h1>
+    <p>同一份硬事实，分别可以直接产出（旧基础闭环）和先查后定（阶段 C）。这里只跑先查后定，
+      便于观察工具轨迹：模型每一步拿到的观测都有 SHA，最终输出再走同一套校验。</p>
+    <label for="case-input">案例 JSON</label>
+    <textarea id="case-input" spellcheck="false">{{ sample_json }}</textarea>
+    <div class="actions">
+      <button id="load-sample" class="secondary" type="button">载入合成样例</button>
+      <button id="run" type="button">运行先查后定</button>
+    </div>
+    <p class="meta">当前模型：
+      {% if model_status.configured %}{{ model_status.model }} @ {{ model_status.host }}
+      {% else %}{{ model_status.reason }}{% endif %}</p>
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0">轨迹与结果</h2>
+    <div id="message" class="notice">等待运行。</div>
+    <div id="plan"></div>
+    <div id="result"></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const input = document.getElementById('case-input');
+const sampleText = input.value;
+const message = document.getElementById('message');
+const planBox = document.getElementById('plan');
+const resultBox = document.getElementById('result');
+function note(text, kind) {
+  message.className = 'notice' + (kind ? ' ' + kind : '');
+  message.textContent = text;
+}
+document.getElementById('load-sample').addEventListener('click', () => { input.value = sampleText; });
+document.getElementById('run').addEventListener('click', async () => {
+  let payload;
+  try { payload = JSON.parse(input.value); }
+  catch (error) { return note('JSON 解析失败：' + error.message, 'error'); }
+  note('正在调用模型，最多 5 步工具…');
+  planBox.innerHTML = '';
+  resultBox.innerHTML = '';
+  try {
+    const document = await CA.api('/api/agent', payload);
+    planBox.innerHTML = CA.traceBlock(document.plan);
+    const caps = document.capabilities || {};
+    resultBox.innerHTML = `<h2>四能力台账</h2><table class="stack"><tbody>
+      <tr><td data-label="判断">${CA.esc(caps.judgement ? caps.judgement.items : 0)} 项 judgement</td>
+          <td data-label="解释">${CA.esc(caps.explanation ? caps.explanation.items : 0)} 项需核实说明</td></tr>
+      <tr><td data-label="生成">${CA.esc(caps.generation ? caps.generation.artifact_kind : '')}</td>
+          <td data-label="规划">${CA.esc(caps.planning ? caps.planning.step_count : 0)} 步 /
+            ${CA.esc(caps.planning ? caps.planning.tools_used.join('、') : '')}</td></tr>
+    </tbody></table>${CA.warningBlock(document.warning)}`;
+    note('先查后定完成；结果尚未确认保存。', 'ok');
+  } catch (error) { note('运行失败：' + error.message, 'error'); }
+});
+</script>
+{% endblock %}

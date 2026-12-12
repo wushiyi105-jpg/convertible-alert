@@ -333,6 +333,69 @@ def validate_model_output(output: Any, hard_facts: dict[str, Any]) -> dict[str, 
     }
 
 
+def chat_json(messages: list[dict[str, Any]], retries: int = 1) -> tuple[dict[str, Any], str, str]:
+    """Send one JSON-mode turn; return (parsed object, request_sha256, host).
+
+    Only transport failures are retried once; malformed JSON is returned to the
+    caller as an output error so the plan can be rejected instead of silently
+    repaired.
+    """
+    cfg = _config()
+    payload = {
+        "model": cfg["model"],
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+        "messages": messages,
+    }
+    request_sha = hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    attempts = max(1, retries + 1)
+    last_error: Exception | None = None
+    for _ in range(attempts):
+        try:
+            response = _post_json(payload, cfg)
+            break
+        except ModelTransportError as exc:
+            last_error = exc
+    else:
+        raise ModelTransportError(str(last_error))
+    raw = _content(response)
+    try:
+        return json.loads(_strip_fence(raw)), request_sha, cfg["host"]
+    except json.JSONDecodeError as exc:
+        raise ModelOutputError("模型输出不是合法 JSON") from exc
+
+
+def probe_model() -> dict[str, Any]:
+    """Call the configured endpoint once and report whether JSON came back."""
+    try:
+        cfg = _config()
+    except ModelConfigError as exc:
+        return {"configured": False, "ok": False, "reason": str(exc)}
+    messages = [
+        {"role": "system", "content": "只输出 JSON 对象。"},
+        {"role": "user", "content": '{"ping":true}'},
+    ]
+    try:
+        data, _, host = chat_json(messages, retries=0)
+    except (ModelTransportError, ModelOutputError) as exc:
+        return {
+            "configured": True,
+            "ok": False,
+            "model": cfg["model"],
+            "host": cfg["host"],
+            "reason": str(exc),
+        }
+    return {
+        "configured": True,
+        "ok": True,
+        "model": cfg["model"],
+        "host": host,
+        "sample_keys": sorted(data)[:5],
+    }
+
+
 def request_model_warning(hard_facts: dict[str, Any]) -> dict[str, Any]:
     cfg = _config()
     payload = _request_payload(hard_facts)
@@ -365,7 +428,10 @@ __all__ = [
     "ModelConfigError",
     "ModelOutputError",
     "ModelTransportError",
+    "chat_json",
     "model_status",
+    "now_iso",
+    "probe_model",
     "request_model_warning",
     "validate_model_output",
 ]

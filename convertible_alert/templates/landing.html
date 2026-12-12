@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}转债预警 · 公告条款事件映射{% endblock %}
+{% block content %}
+<div class="grid two">
+  <section class="card">
+    <h1>把公告条款<br>映射到触发事件</h1>
+    <p>专注单只可转债的条款工程：硬规则先复算价格比例、交易日计数、剩余期限和条款必备要素，
+      运行时模型先查事实，再选择条款映射、识别待补条款、标出需要人工核实的触发风险。</p>
+    <div class="actions">
+      <a class="pill ok" href="/app">进入工作台 →</a>
+      <a class="pill" href="/assistant">看模型如何先查后定</a>
+    </div>
+    <div class="notice">模型未配置、超时或输出非法时不会生成正式预警单；确认前不会写库。
+      不构成投资建议、交易建议或法律意见。</div>
+    <p class="meta">模型状态：
+      {% if model_status.configured %}{{ model_status.model }} @ {{ model_status.host }}
+      {% else %}{{ model_status.reason }}{% endif %}</p>
+  </section>
+  <section class="grid">
+    <div class="card">
+      <h3>判断</h3>
+      <p>按触发状态和条款池判断每个事件该映射哪条公告条款、哪条属于通用兜底不足以覆盖。</p>
+    </div>
+    <div class="card">
+      <h3>解释</h3>
+      <p>逐项写出映射质量、缺口要素和仍需核实的事项，不把观察状态说成已触发。</p>
+    </div>
+    <div class="card">
+      <h3>生成</h3>
+      <p>生成可确认、可幂等保存、可导出 JSON / Markdown 的条款事件预警单。</p>
+    </div>
+    <div class="card">
+      <h3>规划</h3>
+      <p>模型每一步只能调用只读工具或输出最终预警单；final 前必须有成功工具调用，最多 5 步。</p>
+    </div>
+  </section>
+</div>
+<h2>四能力怎么落到同一张预警单</h2>
+<table class="stack">
+  <thead><tr><th>能力</th><th>在结果里的位置</th><th>可核查证据</th></tr></thead>
+  <tbody>
+    <tr><td data-label="能力">判断</td><td data-label="位置">每项的 judgement、mapping_quality</td>
+        <td data-label="证据">条款池与事件状态来自硬事实</td></tr>
+    <tr><td data-label="能力">解释</td><td data-label="位置">每项的 verification_note</td>
+        <td data-label="证据">必备要素清单与证据引用</td></tr>
+    <tr><td data-label="能力">生成</td><td data-label="位置">warning.items 与导出文件</td>
+        <td data-label="证据">输出 SHA 与确认后对象 ID</td></tr>
+    <tr><td data-label="能力">规划</td><td data-label="位置">plan.trace</td>
+        <td data-label="证据">每步工具、参数、观测 SHA</td></tr>
+  </tbody>
+</table>
+{% endblock %}

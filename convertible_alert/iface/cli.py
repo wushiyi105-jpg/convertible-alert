@@ -22,6 +22,7 @@ from convertible_alert.domain.engine import (
     load_case,
     load_document,
     model_status,
+    run_agent_warning,
     run_model_warning,
     write_artifacts,
 )
@@ -75,6 +76,33 @@ def warn(
     console.print(f"[green]模型预警完成：{out}[/green]")
     console.print(
         f"run_id={document['model_run']['run_id']} model={document['model_run']['model']}"
+    )
+    console.print("尚未正式保存；确认后才会写入预警单库。")
+
+
+@app.command()
+def agent(
+    input_path: Annotated[Path, typer.Option("--input", "-i", exists=True, dir_okay=False)],
+    out: Annotated[Path, typer.Option("--out", "-o", dir_okay=False)] = Path("warning.json"),
+) -> None:
+    """Run the tool-then-final agent; model must inspect facts before deciding."""
+    try:
+        document = run_agent_warning(load_case(input_path))
+    except (CaseValidationError, json.JSONDecodeError, OSError) as exc:
+        console.print(f"[red]输入无效：{exc}[/red]")
+        raise typer.Exit(2) from exc
+    except ModelConfigError as exc:
+        console.print(f"[red]模型未配置：{exc}[/red]")
+        raise typer.Exit(3) from exc
+    except (ModelTransportError, ModelOutputError) as exc:
+        console.print(f"[red]模型执行失败：{exc}[/red]")
+        raise typer.Exit(3) from exc
+    _write_json(out, document)
+    plan = document["plan"]
+    console.print(f"[green]先查后定完成：{out}[/green]")
+    console.print(
+        f"steps={plan['step_count']} tools={','.join(plan['tools_used'])} "
+        f"model={document['model_run']['model']}"
     )
     console.print("尚未正式保存；确认后才会写入预警单库。")
 

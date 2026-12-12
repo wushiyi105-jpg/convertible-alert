@@ -2,9 +2,30 @@
 
 - 批次：`next40-20261210`
 - 任务 ID：`next40-03-convertible-alert-20261210`
-- 当前阶段：B 基础闭环已实现（阶段 C 未开始）
+- 当前阶段：C 四能力 + 多页 UI + BYOK 已实现（自检完成，等待批次统一审核）
 - 核心模型任务：把公告条款映射到触发事件，识别待补条款和需核实的触发风险
 - 正式产物：条款事件预警单
+
+## 四能力落位（阶段 C）
+
+| 能力 | 落点 | 校验 |
+| --- | --- | --- |
+| 判断 | `warning.items[].judgement` + `mapping_quality` | 事项必须来自候选、mapping 条款必须在 `clause_pool`、gap/risk 条款必须为空 |
+| 解释 | `warning.items[].verification_note` | 非空、有长度上限、数字必须能回溯硬事实 |
+| 生成 | `warning` + JSON/Markdown 导出 | 输出 SHA、确认前 SHA 比对、幂等保存 |
+| 规划 | `plan.trace`（工具→final） | final 前至少一次成功工具调用、最多 5 步、末步必须 final、step_count 与 trace 一致 |
+
+## 只读工具（`domain/tools.py`）
+
+`case_profile`、`event_detail`、`clause_lookup`、`issue_detail`、`required_checklist`、`evidence_lookup`。
+工具只读硬事实，不接受未知工具、缺参、多参或非字符串参数；每次观测返回
+`observation_sha256`，供规划轨迹审计。`TOOL_VERSION=1.0`、`TOOL_STEP_LIMIT=5`。
+
+## 规划协议（`domain/plan.py`）
+
+模型每轮只输出一个 JSON 动作：`{"action":"tool",...}` 或 `{"action":"final","output":{...}}`。
+工具参数错误会作为 `tool_error` 回给模型并继续计步；在没有任何成功工具调用前输出 final 直接拒绝；
+超过 5 步抛 `PlanStepLimitError`。确认时再次校验整条轨迹（`validate_plan`）。
 
 ## 模型职责
 
@@ -30,7 +51,7 @@
 
 ## 当前证据
 
-- 已有：合成输入、触发事件与候选事项、运行时 OpenAI 兼容调用、模型门禁、SQLite 幂等保存、JSON/Markdown 导出、CLI/Web 完整流程、合成 HTTP 测试。
-- 待远端 CI：同 SHA 两版本 JUnit、合成模型请求/结果/正式对象/下载 SHA、wheel 外部安装与 CLI/Web 启动。
-- 未有：阶段 C 多页工作台、四能力、容器交付、85 分自检；因此本仓当前只可标“基础自检完成”，不可标“自检完成/已通过”。
+- 已有：合成输入、触发事件与候选事项、运行时 OpenAI 兼容调用、6 个只读工具与 5 步规划协议、模型门禁、SQLite 幂等保存、JSON/Markdown 导出、CLI/Web 完整流程、合成 HTTP 测试。
+- 阶段 C：7 页真实路由、BYOK 加密与掩码、工具轨迹与四能力台账、同 SHA 远端 CI、85 分自检。
+- 仍未送审：按批次要求，阶段 C 40 项齐备后才统一交 Codex；本仓不单独送审。
 - 本工具只做单品种条款事件预警，不构成投资建议、交易建议或法律意见；公告原文与交易所规则须以正式版本为准。

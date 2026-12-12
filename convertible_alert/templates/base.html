@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}转债预警{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="/">转债预警 <span>· 条款事件映射</span></a>
+    <nav class="nav">
+      <a href="/app">工作台</a>
+      <a href="/cases">预警单库</a>
+      <a href="/assistant">模型对照</a>
+      <a href="/settings/ai">模型设置</a>
+      <a href="/help">帮助</a>
+    </nav>
+  </div>
+</header>
+<main class="{% block main_class %}wrap{% endblock %}">
+  {% block content %}{% endblock %}
+</main>
+<footer class="foot">
+  <div class="bar">
+    <span>版本 {{ version }} · 单品种条款事件预警 · 不构成投资建议、交易建议或法律意见</span>
+    {% if model_status.configured %}<span class="pill ok">模型已配置</span>
+    {% else %}<span class="pill warn">模型未配置</span>{% endif %}
+  </div>
+</footer>
+<script src="/static/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

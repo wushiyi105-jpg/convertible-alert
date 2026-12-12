@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ record.case_id }} · 预警单{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ record.case_id }}</h1>
+  <p class="meta">已确认预警单 · {{ record.confirmed_at }} · 模型 {{ record.model_run.model }} ·
+    输入 SHA <code>{{ record.input_sha256[:16] }}…</code></p>
+  <div class="actions">
+    <a class="pill" href="/download/{{ record.id }}.json">下载 JSON</a>
+    <a class="pill" href="/download/{{ record.id }}.md">下载 Markdown</a>
+    <a class="pill" href="/cases">返回列表</a>
+  </div>
+  <div id="detail"></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const record = {{ record | tojson }};
+document.getElementById('detail').innerHTML = CA.detailView(record);
+</script>
+{% endblock %}

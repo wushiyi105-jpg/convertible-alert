@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}模型设置 · 转债预警{% endblock %}
+{% block content %}
+<div class="narrow">
+<section class="card">
+  <h1>模型设置（BYOK）</h1>
+  <p>填入自己的 OpenAI 兼容端点与 Key。Key 以随机会话密钥加密后存本地；页面只显示末四位掩码，
+    不回显明文，日志也不记录 Key。</p>
+  <div id="message" class="notice">读取当前状态…</div>
+  <table class="stack" style="margin-top:12px"><tbody>
+    <tr><td data-label="状态" id="s-configured">—</td><td data-label="接口地址" id="s-base">—</td></tr>
+    <tr><td data-label="模型" id="s-model">—</td><td data-label="Key" id="s-key">—</td></tr>
+    <tr><td data-label="更新时间" id="s-updated">—</td><td data-label="进程环境" id="s-env">—</td></tr>
+  </tbody></table>
+
+  <h2>保存设置</h2>
+  <label for="base-url">接口地址（含 /v1）</label>
+  <input id="base-url" placeholder="https://api.example.com/v1" autocomplete="off">
+  <label for="model">模型名</label>
+  <input id="model" placeholder="your-model-name" autocomplete="off">
+  <label for="api-key">API Key（留空则保留现有 Key）</label>
+  <input id="api-key" type="password" placeholder="sk-…" autocomplete="off">
+  <div class="actions">
+    <button id="save" type="button">保存</button>
+    <button id="probe" class="ghost" type="button">探测连接</button>
+    <button id="clear" class="danger" type="button">清除 Key</button>
+  </div>
+  <div class="notice">保存后只影响本机这份本地库；确认预警单时需要模型可用的端点。不会写入任何远端服务。</div>
+</section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/settings.js"></script>
+{% endblock %}

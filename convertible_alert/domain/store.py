@@ -110,4 +110,31 @@ def list_by_case(case_id: str) -> list[dict[str, Any]]:
     return [json.loads(row["record_json"]) for row in rows]
 
 
-__all__ = ["StoreError", "db_path", "get_by_case", "get_by_id", "list_by_case", "save_warning"]
+def list_recent(limit: int = 20) -> list[dict[str, Any]]:
+    limit = max(1, min(100, int(limit)))
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT record_json FROM warnings ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [json.loads(row["record_json"]) for row in rows]
+
+
+def stats() -> dict[str, Any]:
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT COUNT(*) AS total, MAX(created_at) AS latest FROM warnings"
+        ).fetchone()
+    return {"records": row["total"], "latest": row["latest"]}
+
+
+__all__ = [
+    "StoreError",
+    "db_path",
+    "get_by_case",
+    "get_by_id",
+    "list_by_case",
+    "list_recent",
+    "save_warning",
+    "stats",
+]

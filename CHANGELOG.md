@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 - 2026-12-12
+
+- 阶段 C：新增 6 个只读工具与「先查后定」规划协议（final 前必须成功调用工具，最多 5 步）。
+- 新增 `convertible_alert agent`、`POST /api/agent`，产出 `stage=agent`、`schema_version=0.3` 的预警单，含 `plan.trace` 与四能力台账。
+- 多页 UI：落地、工作台、预警单库、详情、模型对照、BYOK 设置、帮助；窄屏表格键值堆叠。
+- BYOK：设置加密存储（`v1:nonce:ct`）、只回末四位掩码、保存/探测/清除、进程环境注入。
+- 可靠性：未知工具/缺参/多参/非字符串参数显式失败；先 final 后查、超步、确认时轨迹不一致均拒绝。
+- 新增 `tests/test_agent.py`、`docs/PAGES.md`、`docs/SELF_CHECK.md`、7 张真实截图。
+
 ## 0.3.0 - 2026-12-10
 
 - 命名规范化：仓库 `kezhuanzhai` 改为 `convertible-alert`，Python 包改为 `convertible_alert`，命令行入口、环境变量前缀与样例文件名同步更新。

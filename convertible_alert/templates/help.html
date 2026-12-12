@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}帮助 · 转债预警{% endblock %}
+{% block content %}
+<div class="narrow">
+<section class="card">
+  <h1>帮助</h1>
+  <h2>这份工具做什么</h2>
+  <p>单只可转债的公告条款 → 触发事件映射。硬规则先复算价格比例、30 日窗口内阈值天数、
+    剩余期限与条款必备要素；运行时模型只做选择与说明，不发明条款或数字。</p>
+  <h2>先查后定怎么走</h2>
+  <p>模型每轮只输出一个动作：调用只读工具（case_profile / event_detail / clause_lookup /
+    issue_detail / required_checklist / evidence_lookup），或输出最终预警单。final 之前必须
+    至少成功调用一次工具，最多 5 步；超过即拒绝，不会静默截断。</p>
+  <h2>确认与失败边界</h2>
+  <p>模型结果先过 schema、映射池、要素缺口、来源回溯和数字守卫；通过后仍是 model_warned，
+    必须由你在工作台点确认才写库，同一输入重复确认只命中已有记录。未配置模型返回 503，
+    端点失败返回 502，输出非法返回 422。</p>
+  <h2>数据与合规</h2>
+  <p>合成样例只用于契约与流程测试，不代表真实发行人、实时行情或交易所规则。公告原文、
+    募集说明书和交易所规则以正式版本为准；本工具不构成投资建议、交易建议或法律意见。</p>
+  <h2>命令行</h2>
+  <p><code>convertible_alert intake -i case.json -o facts.json</code> 只算硬事实；
+    <code>convertible_alert agent -i case.json -o warning.json</code> 先查后定；
+    <code>convertible_alert confirm --review warning.json --out-dir artifacts</code> 确认导出；
+    <code>convertible_alert show --case-id …</code> 回读。</p>
+</section>
+</div>
+{% endblock %}

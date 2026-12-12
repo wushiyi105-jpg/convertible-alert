@@ -107,9 +107,13 @@ class ModelHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.server.responses:
+            content = self.server.responses.pop(0)
+        else:
+            content = self.server.content
         body = json.dumps(
             {
-                "choices": [{"message": {"content": self.server.content}}],
+                "choices": [{"message": {"content": content}}],
                 "usage": {"total_tokens": 7},
             },
             ensure_ascii=False,
@@ -128,6 +132,7 @@ class SyntheticModelServer(ThreadingHTTPServer):
     content: str
     forced_status: int
     last_request: dict[str, Any]
+    responses: list[str]
 
 
 @pytest.fixture()
@@ -137,6 +142,7 @@ def model_endpoint(monkeypatch: pytest.MonkeyPatch) -> SyntheticModelServer:
     server.content = output
     server.forced_status = 200
     server.last_request = {}
+    server.responses = []
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setenv("LLM_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")

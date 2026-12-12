@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}预警单库 · 转债预警{% endblock %}
+{% block content %}
+<div class="grid two">
+  <section class="card">
+    <h1>预警单库</h1>
+    <p>已确认的条款事件预警单按时间倒序排列；只读回看，不重新调用模型。</p>
+    <div class="notice">共 {{ records|length }} 条，最新确认 {{ latest or '—' }}。重复确认同一输入不会重复生效。</div>
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0">按案例查</h2>
+    <label for="case-id">案例编号</label>
+    <input id="case-id" placeholder="convertible-alert-synthetic-001">
+    <div class="actions"><button id="lookup" class="ghost" type="button">查详情</button></div>
+    <p class="meta">也可直接打开下方列表项。</p>
+  </section>
+</div>
+<section class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">最近确认</h2>
+  {% if records %}
+  {% for record in records %}
+  <div class="list-item">
+    <h3><a href="/cases/{{ record.case_id }}">{{ record.case_id }}</a></h3>
+    <p class="meta">{{ record.hard_facts.issuer }} · {{ record.hard_facts.bond.code }}
+      {{ record.hard_facts.bond.name }} · 确认 {{ record.confirmed_at }} ·
+      模型 {{ record.model_run.model }} · 事项 {{ record.warning.selected_count }}/{{ record.warning.issue_count }}</p>
+  </div>
+  {% endfor %}
+  {% else %}
+  <p>还没有已确认的预警单。去<a href="/app">工作台</a>生成第一张。</p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('lookup').addEventListener('click', () => {
+  const id = document.getElementById('case-id').value.trim();
+  if (id) window.location.href = '/cases/' + encodeURIComponent(id);
+});
+</script>
+{% endblock %}
