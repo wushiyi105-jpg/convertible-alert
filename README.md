@@ -84,4 +84,4 @@ tests/          契约、模型门禁、CLI/Web 流程测试
 
 ## 作者
 
-罗之之 · GitHub @wushiyi105-jpg · 15071889700
+Sebastian Hayes · GitHub @wuSebastian Hayes105-jpg · MiltonWouters@outlook.com
