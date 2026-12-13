@@ -43,4 +43,4 @@ Synthetic fixtures are not real issuers, live market data, or exchange rules. Fo
 
 ## Author
 
-Nathaniel Brooks · GitHub @wuNathaniel Brooks105-jpg · MiltonWouters@outlook.com
+Nathaniel Brooks · GitHub @wushiyi105-jpg · MiltonWouters@outlook.com

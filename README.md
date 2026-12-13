@@ -84,4 +84,4 @@ tests/          契约、模型门禁、CLI/Web 流程测试
 
 ## 作者
 
-Nathaniel Brooks · GitHub @wuNathaniel Brooks105-jpg · MiltonWouters@outlook.com
+Nathaniel Brooks · GitHub @wushiyi105-jpg · MiltonWouters@outlook.com
