@@ -14,7 +14,6 @@ from fastapi.templating import Jinja2Templates
 from convertible_alert import __version__
 from convertible_alert.domain.ai_settings import (
     SettingsError,
-    apply_env,
     clear_key,
     probe_saved,
     save_settings,
@@ -43,20 +42,6 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app = FastAPI(title="convertible_alert 转债预警", version=__version__)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
-
-_env_ready = False
-
-
-@app.middleware("http")
-async def _load_saved_settings(request: Request, call_next):
-    global _env_ready
-    if not _env_ready:
-        _env_ready = True
-        try:
-            apply_env()
-        except (SettingsError, OSError):
-            pass
-    return await call_next(request)
 
 
 def _sample_text() -> str:
@@ -217,6 +202,7 @@ def api_stats() -> dict[str, Any]:
 def api_settings() -> dict[str, Any]:
     view = settings_view()
     view["env_ready"] = bool(model_status().get("configured"))
+    view["model_status"] = model_status()
     return view
 
 
@@ -230,10 +216,8 @@ def api_settings_save(payload: Annotated[dict[str, Any], Body()]) -> dict[str, A
         )
     except SettingsError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    global _env_ready
-    _env_ready = True
-    apply_env()
     view["env_ready"] = bool(model_status().get("configured"))
+    view["model_status"] = model_status()
     return view
 
 
@@ -246,6 +230,7 @@ def api_settings_probe() -> dict[str, Any]:
 def api_settings_clear() -> dict[str, Any]:
     view = clear_key()
     view["env_ready"] = bool(model_status().get("configured"))
+    view["model_status"] = model_status()
     return view
 
 

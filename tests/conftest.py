@@ -89,6 +89,16 @@ def valid_model_output() -> dict[str, Any]:
     }
 
 
+def valid_model_output_b() -> dict[str, Any]:
+    """A second legal final for the same input, with a different selection."""
+    output = valid_model_output()
+    output["summary"] = "下修触发已成立，到期兑付条款存在缺口；本次不纳入回售映射，先核实价格要素。"
+    output["items"] = output["items"][:3]
+    output["items"][0]["verification_note"] = "先核对董事会决议与下修公告的生效条件。"
+    output["items"][1]["verification_note"] = "到期兑付缺专条，需补充兑付与摘牌安排。"
+    return output
+
+
 class ModelHandler(BaseHTTPRequestHandler):
     server: SyntheticModelServer
 
@@ -96,9 +106,12 @@ class ModelHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length)
         try:
-            self.server.last_request = json.loads(raw)
+            parsed = json.loads(raw)
         except json.JSONDecodeError:
-            self.server.last_request = {"raw": raw.decode("utf-8", "replace")}
+            parsed = {"raw": raw.decode("utf-8", "replace")}
+        self.server.last_request = parsed
+        self.server.requests.append(parsed)
+        self.server.auth_headers.append(self.headers.get("Authorization", ""))
         if self.server.forced_status != 200:
             body = b'{"error":"synthetic failure"}'
             self.send_response(self.server.forced_status)
@@ -111,6 +124,7 @@ class ModelHandler(BaseHTTPRequestHandler):
             content = self.server.responses.pop(0)
         else:
             content = self.server.content
+        self.server.replies.append(content)
         body = json.dumps(
             {
                 "choices": [{"message": {"content": content}}],
@@ -133,6 +147,9 @@ class SyntheticModelServer(ThreadingHTTPServer):
     forced_status: int
     last_request: dict[str, Any]
     responses: list[str]
+    requests: list[dict[str, Any]]
+    replies: list[str]
+    auth_headers: list[str]
 
 
 @pytest.fixture()
@@ -143,6 +160,9 @@ def model_endpoint(monkeypatch: pytest.MonkeyPatch) -> SyntheticModelServer:
     server.forced_status = 200
     server.last_request = {}
     server.responses = []
+    server.requests = []
+    server.replies = []
+    server.auth_headers = []
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setenv("LLM_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")

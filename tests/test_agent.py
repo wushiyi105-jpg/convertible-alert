@@ -1,24 +1,37 @@
 """Stage C tests: read-only tools, tool-then-final planning, agent flow and BYOK."""
 from __future__ import annotations
 
+import copy
 import json
+import threading
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import valid_model_output
+from conftest import (
+    ModelHandler,
+    SyntheticModelServer,
+    valid_model_output,
+)
 from fastapi.testclient import TestClient
 
 from convertible_alert.domain.ai_settings import (
     apply_env,
     clear_key,
+    probe_saved,
     save_settings,
     seal,
     settings_view,
     unseal,
 )
 from convertible_alert.domain.analysis import compute_hard_facts
-from convertible_alert.domain.engine import confirm_warning, run_agent_warning
+from convertible_alert.domain.engine import (
+    confirm_warning,
+    get_warning,
+    run_agent_warning,
+    run_model_warning,
+)
 from convertible_alert.domain.model import ModelOutputError
 from convertible_alert.domain.plan import (
     PlanError,
@@ -40,6 +53,13 @@ def sample() -> dict[str, Any]:
 
 def hard_facts() -> dict[str, Any]:
     return compute_hard_facts(sample())
+
+
+def obs_digest(observation: dict[str, Any]) -> str:
+    payload = {key: value for key, value in observation.items() if key != "observation_sha256"}
+    return sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def tool_step(tool: str, args: dict[str, str], reason: str = "需要核对硬事实") -> dict[str, Any]:
@@ -162,6 +182,114 @@ def test_validate_plan_rejects_bad_trace() -> None:
         )
 
 
+def test_validate_plan_replays_observation_and_messages() -> None:
+    hard = hard_facts()
+    decisions = [
+        tool_step("case_profile", {}),
+        final_step(),
+    ]
+    result = run_plan(lambda messages: decisions.pop(0), hard, _validate)
+    validate_plan(result, result["warning"], hard)
+    tampered = copy.deepcopy(result)
+    tampered["trace"][0]["observation"]["counts"]["issues"] = 99
+    tampered["trace"][0]["observation"]["observation_sha256"] = obs_digest(
+        tampered["trace"][0]["observation"]
+    )
+    tampered["trace"][0]["observation_sha256"] = tampered["trace"][0]["observation"][
+        "observation_sha256"
+    ]
+    with pytest.raises(PlanError, match="重放"):
+        validate_plan(tampered, tampered["warning"], hard)
+
+
+def _agent_document(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
+    monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
+    model_endpoint.responses = [
+        json.dumps(tool_step("case_profile", {})),
+        json.dumps(final_step()),
+    ]
+    return run_agent_warning(sample())
+
+
+def test_confirm_rejects_tampered_tool_observation(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = _agent_document(model_endpoint, tmp_path, monkeypatch)
+    tampered = copy.deepcopy(document)
+    observation = tampered["plan"]["trace"][0]["observation"]
+    observation["counts"]["issues"] = 99
+    observation["observation_sha256"] = obs_digest(observation)
+    tampered["plan"]["trace"][0]["observation_sha256"] = observation["observation_sha256"]
+    with pytest.raises(ModelOutputError, match="重放"):
+        confirm_warning(tampered)
+    assert get_warning("convertible-alert-synthetic-001") is None
+
+
+def test_confirm_rejects_tampered_observation_when_sha_not_fixed(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = _agent_document(model_endpoint, tmp_path, monkeypatch)
+    tampered = copy.deepcopy(document)
+    tampered["plan"]["trace"][0]["observation"]["counts"]["issues"] = 99
+    with pytest.raises(ModelOutputError, match="observation_sha256"):
+        confirm_warning(tampered)
+
+
+def test_confirm_rejects_tampered_plan_messages(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = _agent_document(model_endpoint, tmp_path, monkeypatch)
+    tampered = copy.deepcopy(document)
+    tampered["plan"]["messages_sha256"] = "0" * 64
+    with pytest.raises(ModelOutputError, match="messages_sha256"):
+        confirm_warning(tampered)
+
+
+def test_confirm_rejects_actual_six_step_plan(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = _agent_document(model_endpoint, tmp_path, monkeypatch)
+    tampered = copy.deepcopy(document)
+    tool = tampered["plan"]["trace"][0]
+    final = tampered["plan"]["trace"][-1]
+    trace = []
+    for step in range(1, 6):
+        entry = copy.deepcopy(tool)
+        entry["step"] = step
+        trace.append(entry)
+    final = copy.deepcopy(final)
+    final["step"] = 6
+    trace.append(final)
+    tampered["plan"]["trace"] = trace
+    tampered["plan"]["step_count"] = 6
+    tampered["plan"]["tool_step_limit"] = 6
+    tampered["plan"]["tools_used"] = ["case_profile"] * 5
+    with pytest.raises(ModelOutputError, match="1..5"):
+        confirm_warning(tampered)
+
+
+def test_confirm_rejects_stage_downgrade(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = _agent_document(model_endpoint, tmp_path, monkeypatch)
+    tampered = copy.deepcopy(document)
+    tampered["stage"] = "base"
+    with pytest.raises(ModelOutputError, match="schema_version"):
+        confirm_warning(tampered)
+
+
+def test_confirm_rejects_final_attribution_change(
+    model_endpoint: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = _agent_document(model_endpoint, tmp_path, monkeypatch)
+    tampered = copy.deepcopy(document)
+    tampered["plan"]["trace"][-1]["selected_count"] = 99
+    with pytest.raises(ModelOutputError, match="selected_count"):
+        confirm_warning(tampered)
+
+
 def test_agent_end_to_end_and_confirm(model_endpoint: Any, tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
     monkeypatch.setenv("CONVERTIBLE_ALERT_ARTIFACT_DIR", str(tmp_path / "artifacts"))
@@ -232,7 +360,7 @@ def test_web_agent_and_pages(model_endpoint: Any, tmp_path: Path, monkeypatch) -
     evidence_dir = ROOT / "test-evidence"
     evidence_dir.mkdir(exist_ok=True)
     bundle = {
-        "task_id": "next40-03-convertible-alert-20261210",
+        "task_id": "next40-03-convertible-alert-fix-611e18c-20261214",
         "stage": "agent",
         "schema_version": document["schema_version"],
         "plan": {
@@ -282,16 +410,96 @@ def test_byok_seal_mask_and_env(tmp_path: Path, monkeypatch) -> None:
     assert unseal(seal("sk-round-trip")) == "sk-round-trip"
     applied = apply_env()
     assert applied["applied"] is True
+    assert applied["source"] == "app"
     import os
 
-    assert os.environ["LLM_BASE_URL"] == "https://api.example.com/v1"
-    assert os.environ["LLM_MODEL"] == "example-model"
+    assert not os.getenv("LLM_BASE_URL")
+    assert not os.getenv("LLM_MODEL")
+    assert not os.getenv("LLM_API_KEY")
 
     cleared = clear_key()
     assert cleared["key_mask"] == ""
+    assert cleared["effective_key_mask"] == ""
     assert settings_view()["model"] == "example-model"
     for key in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"):
         os.environ.pop(key, None)
+
+
+def test_settings_reload_between_a_and_b_and_clear(
+    model_endpoint: Any, tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
+    monkeypatch.setenv("CONVERTIBLE_ALERT_SALT", "synthetic-salt")
+    for key in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+
+    server_b = SyntheticModelServer(("127.0.0.1", 0), ModelHandler)
+    server_b.content = json.dumps(valid_model_output(), ensure_ascii=False)
+    server_b.forced_status = 200
+    server_b.last_request = {}
+    server_b.responses = []
+    server_b.requests = []
+    server_b.replies = []
+    server_b.auth_headers = []
+    thread_b = threading.Thread(target=server_b.serve_forever, daemon=True)
+    thread_b.start()
+    try:
+        url_a = f"http://127.0.0.1:{model_endpoint.server_port}/v1"
+        url_b = f"http://127.0.0.1:{server_b.server_port}/v1"
+        save_settings(url_a, "model-a", "sk-a-0001")
+        first = probe_saved()
+        assert first["ok"] is True
+        assert model_endpoint.auth_headers[-1] == "Bearer sk-a-0001"
+        assert model_endpoint.requests[-1]["model"] == "model-a"
+
+        save_settings(url_b, "model-b", "sk-b-0002")
+        view = settings_view()
+        assert view["model"] == "model-b"
+        assert view["effective_model"] == "model-b"
+        assert view["key_mask"] == "••••0002"
+        second = run_model_warning(sample())
+        assert second["model_run"]["model"] == "model-b"
+        assert server_b.auth_headers[-1] == "Bearer sk-b-0002"
+        assert server_b.requests[-1]["model"] == "model-b"
+        assert len(model_endpoint.requests) == 1
+
+        clear_key()
+        cleared = settings_view()
+        assert cleared["key_mask"] == ""
+        assert cleared["effective_key_mask"] == ""
+        third = probe_saved()
+        assert third["ok"] is True
+        assert server_b.auth_headers[-1] == ""
+        assert all(header != "Bearer sk-a-0001" for header in server_b.auth_headers)
+    finally:
+        server_b.shutdown()
+        thread_b.join(timeout=2)
+
+
+def test_settings_external_env_precedence_is_labeled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CONVERTIBLE_ALERT_DB", str(tmp_path / "warnings.db"))
+    monkeypatch.setenv("CONVERTIBLE_ALERT_SALT", "synthetic-salt")
+    monkeypatch.setenv("LLM_BASE_URL", "https://env.example.com/v1")
+    monkeypatch.setenv("LLM_MODEL", "env-model")
+    monkeypatch.setenv("LLM_API_KEY", "env-key-9999")
+    save_settings("https://app.example.com/v1", "app-model", "app-key-0001")
+    view = settings_view()
+    assert view["model_source"] == "env"
+    assert view["key_source"] == "env"
+    assert view["effective_model"] == "env-model"
+    assert view["effective_key_mask"] == "••••9999"
+    assert view["env_fields"] == ["LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"]
+    applied = apply_env()
+    assert applied["source"] == "env"
+    import os
+
+    assert os.environ["LLM_MODEL"] == "env-model"
+    assert os.environ["LLM_API_KEY"] == "env-key-9999"
+    clear_key()
+    assert settings_view()["key_mask"] == ""
+    assert settings_view()["effective_key_mask"] == "••••9999"
 
 
 def test_byok_rejects_bad_url(tmp_path: Path, monkeypatch) -> None:

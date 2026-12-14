@@ -55,5 +55,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: synthetic-evidence-${{ matrix.python-version }}
-          path: test-evidence/*.json
+          path: test-evidence/
           if-no-files-found: warn

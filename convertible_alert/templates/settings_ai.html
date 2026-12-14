@@ -5,7 +5,8 @@
 <section class="card">
   <h1>模型设置（BYOK）</h1>
   <p>填入自己的 OpenAI 兼容端点与 Key。Key 以随机会话密钥加密后存本地；页面只显示末四位掩码，
-    不回显明文，日志也不记录 Key。</p>
+    不回显明文，日志也不记录 Key。外部环境变量 <code>LLM_BASE_URL</code>/<code>LLM_MODEL</code>/<code>LLM_API_KEY</code>
+    优先于应用数据库设置；页面会标注来源。每次模型调用实时读取有效配置，不需要重启进程。</p>
   <div id="message" class="notice">读取当前状态…</div>
   <table class="stack" style="margin-top:12px"><tbody>
     <tr><td data-label="状态" id="s-configured">—</td><td data-label="接口地址" id="s-base">—</td></tr>

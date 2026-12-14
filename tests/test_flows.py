@@ -102,7 +102,7 @@ def test_web_warn_confirm_download_and_history(
     evidence_dir = ROOT / "test-evidence"
     evidence_dir.mkdir(exist_ok=True)
     bundle = {
-        "task_id": "next40-03-convertible-alert-20261210",
+        "task_id": "next40-03-convertible-alert-fix-611e18c-20261214",
         "request": model_endpoint.last_request,
         "model_run": document["model_run"],
         "source_refs": document["source_refs"],

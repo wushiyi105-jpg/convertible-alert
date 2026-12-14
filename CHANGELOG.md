@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 - 2026-12-14
+
+### 修复 Codex CA-R1 / CA-R2 / CA-R3
+
+- 确认时要求 `input_case`，重算输入 SHA、来源与硬事实；严格校验 stage/schema、agent plan、逐工具重放 observation/SHA、连续步序、真实步数≤5、tools_used、规划消息摘要和 final 输出归属；base 路径不能靠改 stage 绕过。
+- 模型调用每次实时解析有效配置：应用数据库保存/清除立即生效，外部 `LLM_*` 环境变量按字段优先且不写入环境；设置页标注来源，保存 A→B 后仅 B 的端点/模型/Bearer 被使用。
+- 正式产物按 `(case_id,input_sha256,output_sha256)` 幂等保存，允许同一固定输入的两份不同合法 final 形成不同记录；CI 归档原始请求/回复、工具反馈、计划、确认 JSON、实际 Markdown 与 manifest 字节 hash，并附工具失败改选恢复证据。
+- 版本一致性：`__version__` 与 `pyproject.toml` 统一为 0.4.1；0.4.0 已发布内容不移动。
+
 ## 0.4.0 - 2026-12-12
 
 - 阶段 C：新增 6 个只读工具与「先查后定」规划协议（final 前必须成功调用工具，最多 5 步）。

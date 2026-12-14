@@ -1,7 +1,7 @@
 # 页面清单
 
 - 批次：`next40-20261210`；任务：`next40-03-convertible-alert-20261210`
-- 版本 0.4.0；模板 `convertible_alert/templates/`，静态资源 `convertible_alert/static/`
+- 版本 0.4.1；模板 `convertible_alert/templates/`，静态资源 `convertible_alert/static/`
 - 共同外壳 `base.html`：顶部导航（工作台 / 预警单库 / 模型对照 / 模型设置 / 帮助）、页脚版本与模型状态。
 
 | # | 路由 | 模板 | 作用 | 关键内容 |

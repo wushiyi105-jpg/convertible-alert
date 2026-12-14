@@ -15,6 +15,7 @@ from typing import Any
 from convertible_alert.domain.model import probe_model
 
 SALT_ENV = "CONVERTIBLE_ALERT_SALT"
+ENV_FIELDS = ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY")
 
 
 class SettingsError(RuntimeError):
@@ -140,52 +141,124 @@ def clear_key() -> dict[str, Any]:
     return settings_view()
 
 
-def settings_view() -> dict[str, Any]:
+def _app_row() -> sqlite3.Row | None:
     with _connect() as connection:
-        row = connection.execute("SELECT * FROM ai_settings WHERE id=1").fetchone()
-    if row is None:
-        return {"configured": False, "base_url": "", "model": "", "key_mask": ""}
+        return connection.execute("SELECT * FROM ai_settings WHERE id=1").fetchone()
+
+
+def _app_key(row: sqlite3.Row | None) -> str:
+    if row is None or not row["api_key_sealed"]:
+        return ""
+    try:
+        return unseal(row["api_key_sealed"])
+    except SettingsError:
+        return ""
+
+
+def effective_config() -> dict[str, Any]:
+    """Resolve the model configuration used by every runtime call.
+
+    External ``LLM_*`` variables are deliberately never overwritten.  For each
+    field, a non-empty external value is an explicit operator override and wins
+    over the value saved in the app database; otherwise the app row is used.
+    The source of each field is returned so the settings page can label the
+    precedence instead of silently showing stale values.
+    """
+    row = _app_row()
+    app_base = row["base_url"].strip() if row is not None else ""
+    app_model = row["model"].strip() if row is not None else ""
+    app_key = _app_key(row)
+    env_base = os.getenv("LLM_BASE_URL", "").strip()
+    env_model = os.getenv("LLM_MODEL", "").strip()
+    env_key = os.getenv("LLM_API_KEY", "").strip()
+    base_url = env_base or app_base
+    model = env_model or app_model
+    api_key = env_key or app_key
+    sources = {
+        "base_url_source": "env" if env_base else ("app" if app_base else "none"),
+        "model_source": "env" if env_model else ("app" if app_model else "none"),
+        "key_source": "env" if env_key else ("app" if app_key else "none"),
+    }
+    env_fields = [
+        name
+        for name, value in (
+            ("LLM_BASE_URL", env_base),
+            ("LLM_MODEL", env_model),
+            ("LLM_API_KEY", env_key),
+        )
+        if value
+    ]
+    if env_fields and len(env_fields) == 3:
+        source = "env"
+    elif env_fields:
+        source = "mixed"
+    elif row is not None:
+        source = "app"
+    else:
+        source = "none"
     return {
-        "configured": True,
-        "base_url": row["base_url"],
-        "model": row["model"],
-        "key_mask": mask_key(unseal(row["api_key_sealed"])) if row["api_key_sealed"] else "",
-        "updated_at": row["updated_at"],
+        "configured": bool(base_url and model),
+        "base_url": base_url,
+        "model": model,
+        "api_key": api_key,
+        "source": source,
+        "env_fields": env_fields,
+        "env_priority": bool(env_fields),
+        **sources,
+    }
+
+
+def settings_view() -> dict[str, Any]:
+    row = _app_row()
+    effective = effective_config()
+    app_key = _app_key(row)
+    return {
+        "configured": row is not None,
+        "base_url": row["base_url"] if row is not None else "",
+        "model": row["model"] if row is not None else "",
+        "key_mask": mask_key(app_key) if row is not None else "",
+        "updated_at": row["updated_at"] if row is not None else "",
+        "effective_configured": effective["configured"],
+        "effective_base_url": effective["base_url"],
+        "effective_model": effective["model"],
+        "effective_key_mask": mask_key(effective["api_key"]) if effective["api_key"] else "",
+        "base_url_source": effective["base_url_source"],
+        "model_source": effective["model_source"],
+        "key_source": effective["key_source"],
+        "env_fields": effective["env_fields"],
+        "env_priority": effective["env_priority"],
+        "source": effective["source"],
     }
 
 
 def apply_env() -> dict[str, Any]:
-    """Load saved settings into LLM_* env vars when the process lacks them."""
-    with _connect() as connection:
-        row = connection.execute("SELECT * FROM ai_settings WHERE id=1").fetchone()
-    if row is None:
-        return {"applied": False, "reason": "未保存设置"}
-    applied = False
-    if not os.getenv("LLM_BASE_URL", "").strip():
-        os.environ["LLM_BASE_URL"] = row["base_url"]
-        applied = True
-    if not os.getenv("LLM_MODEL", "").strip():
-        os.environ["LLM_MODEL"] = row["model"]
-        applied = True
-    if row["api_key_sealed"] and not os.getenv("LLM_API_KEY", "").strip():
-        try:
-            os.environ["LLM_API_KEY"] = unseal(row["api_key_sealed"])
-            applied = True
-        except SettingsError:
-            return {"applied": applied, "reason": "密钥无法解密"}
-    return {"applied": applied, "reason": ""}
+    """Compatibility shim: report effective config without mutating os.environ.
+
+    Older builds copied database values into ``LLM_*`` and then could not tell
+    an operator-provided value from an app-owned one.  Runtime calls now resolve
+    settings on every request through :func:`effective_config`; this function
+    therefore deliberately does not write environment variables.
+    """
+    effective = effective_config()
+    return {
+        "applied": effective["configured"],
+        "reason": "" if effective["configured"] else "未配置运行时模型",
+        "source": effective["source"],
+        "env_fields": effective["env_fields"],
+    }
 
 
 def probe_saved() -> dict[str, Any]:
-    apply_env()
     return probe_model()
 
 
 __all__ = [
+    "ENV_FIELDS",
     "SALT_ENV",
     "SettingsError",
     "apply_env",
     "clear_key",
+    "effective_config",
     "mask_key",
     "probe_saved",
     "save_settings",

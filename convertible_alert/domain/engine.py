@@ -19,6 +19,7 @@ from convertible_alert.domain.model import (
     model_status,
     now_iso,
     request_model_warning,
+    request_payload_sha256,
     validate_model_output,
 )
 from convertible_alert.domain.plan import PlanError, run_plan, validate_plan
@@ -74,6 +75,11 @@ def canonical_digest(case: dict[str, Any]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _case_snapshot(case: dict[str, Any]) -> dict[str, Any]:
+    """Detach the confirmed input from caller-owned mutable structures."""
+    return json.loads(json.dumps(case, ensure_ascii=False))
+
+
 def source_refs(case: dict[str, Any]) -> list[dict[str, str]]:
     return [
         {
@@ -105,6 +111,7 @@ def build_draft(case: dict[str, Any]) -> dict[str, Any]:
         "model_task": MODEL_TASK,
         "model_status": model_status(),
         "input_sha256": canonical_digest(case),
+        "input_case": _case_snapshot(case),
         "source_refs": source_refs(case),
         "hard_facts": hard_facts,
         "notice": (
@@ -126,6 +133,7 @@ def run_model_warning(case: dict[str, Any]) -> dict[str, Any]:
         "artifact_kind": ARTIFACT_KIND,
         "model_task": MODEL_TASK,
         "input_sha256": canonical_digest(case),
+        "input_case": _case_snapshot(case),
         "source_refs": source_refs(case),
         "hard_facts": hard_facts,
         "model_run": result["model_run"],
@@ -200,6 +208,7 @@ def run_agent_warning(case: dict[str, Any]) -> dict[str, Any]:
         "artifact_kind": ARTIFACT_KIND,
         "model_task": MODEL_TASK,
         "input_sha256": canonical_digest(case),
+        "input_case": _case_snapshot(case),
         "source_refs": source_refs(case),
         "hard_facts": hard_facts,
         "model_run": run,
@@ -219,20 +228,23 @@ def _require(condition: bool, message: str) -> None:
         raise ModelOutputError(message)
 
 
-def _hard_facts_digest(hard_facts: dict[str, Any]) -> str:
-    payload = {key: value for key, value in hard_facts.items() if key != "hard_facts_sha256"}
-    return hashlib.sha256(
-        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
-            "utf-8"
-        )
-    ).hexdigest()
+def _same_json(left: Any, right: Any) -> bool:
+    def canonical(value: Any) -> str:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    return canonical(left) == canonical(right)
 
 
 def confirm_warning(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     required = (
         "case_id",
         "status",
+        "stage",
+        "schema_version",
+        "artifact_kind",
+        "model_task",
         "input_sha256",
+        "input_case",
         "source_refs",
         "hard_facts",
         "model_run",
@@ -242,35 +254,102 @@ def confirm_warning(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         if key not in document:
             raise ModelOutputError(f"预警单缺少字段: {key}")
     _require(document["status"] == "model_warned", "只能确认 model_warned 状态的结果")
+    _require(document["artifact_kind"] == ARTIFACT_KIND, "artifact_kind 不匹配")
+    _require(document["model_task"] == MODEL_TASK, "model_task 不匹配")
+    stage = document["stage"]
+    _require(stage in {"base", "agent"}, "stage 必须是 base 或 agent")
+    expected_schema = "0.3" if stage == "agent" else "0.2"
+    _require(
+        document["schema_version"] == expected_schema,
+        f"{stage} 结果 schema_version 必须是 {expected_schema}",
+    )
     case_id = document["case_id"]
     _require(isinstance(case_id, str) and bool(case_id.strip()), "case_id 无效")
     input_sha = document["input_sha256"]
     _require(isinstance(input_sha, str) and len(input_sha) == 64, "input_sha256 无效")
+
+    input_case = document["input_case"]
+    _require(isinstance(input_case, dict), "input_case 无效")
+    try:
+        validate_case(input_case)
+        expected_hard_facts = _facts(input_case)
+    except (CaseValidationError, FactInputError) as exc:
+        raise ModelOutputError(f"确认时原始输入校验失败：{exc}") from exc
+    _require(
+        str(input_case.get("case_id", "")).strip() == case_id.strip(),
+        "输入 case_id 与预警单 case_id 不一致",
+    )
+    _require(canonical_digest(input_case) == input_sha, "原始输入摘要与 input_sha256 不一致")
     hard_facts = document["hard_facts"]
     _require(isinstance(hard_facts, dict), "hard_facts 无效")
     _require(
-        isinstance(hard_facts.get("hard_facts_sha256"), str)
-        and len(hard_facts["hard_facts_sha256"]) == 64,
-        "hard_facts_sha256 无效",
+        _same_json(hard_facts, expected_hard_facts),
+        "确认前原始输入、来源或硬事实被修改",
     )
     _require(
-        hard_facts["hard_facts_sha256"] == _hard_facts_digest(hard_facts),
-        "确认前硬事实被修改",
+        _same_json(document["source_refs"], source_refs(input_case)),
+        "确认前来源引用与原始输入不一致",
     )
-    normalized = validate_model_output(document["model_output"], hard_facts)
-    stage = document.get("stage", "base")
-    plan_payload = document.get("plan")
-    if stage == "agent":
-        _require(plan_payload is not None, "agent 结果缺少 plan")
-        try:
-            validate_plan(plan_payload, normalized)
-        except PlanError as exc:
-            raise ModelOutputError(f"规划轨迹校验失败：{exc}") from exc
+
+    normalized = validate_model_output(document["model_output"], expected_hard_facts)
     run = document["model_run"]
     _require(isinstance(run, dict), "model_run 无效")
     for key in ("run_id", "model", "host", "request_sha256", "output_sha256", "created_at"):
         _require(key in run, f"model_run 缺少 {key}")
+    _require(isinstance(run["run_id"], str) and bool(run["run_id"]), "model_run.run_id 无效")
+    _require(isinstance(run["model"], str) and bool(run["model"]), "model_run.model 无效")
+    _require(isinstance(run["host"], str) and bool(run["host"]), "model_run.host 无效")
+    for key in ("request_sha256", "output_sha256"):
+        _require(isinstance(run[key], str) and len(run[key]) == 64, f"model_run.{key} 无效")
+    _require(
+        isinstance(run["created_at"], str) and bool(run["created_at"]),
+        "model_run.created_at 无效",
+    )
     _require(run["output_sha256"] == normalized["output_sha256"], "模型输出在确认前被修改")
+
+    plan_payload = document.get("plan")
+    capabilities = document.get("capabilities")
+    if stage == "agent":
+        _require(isinstance(plan_payload, dict), "agent 结果缺少 plan")
+        _require(isinstance(capabilities, dict), "agent 结果缺少 capabilities")
+        try:
+            validate_plan(plan_payload, normalized, expected_hard_facts)
+        except PlanError as exc:
+            raise ModelOutputError(f"规划轨迹校验失败：{exc}") from exc
+        _require(
+            run.get("steps") == plan_payload["step_count"],
+            "model_run.steps 与 plan.step_count 不一致",
+        )
+        _require(
+            run["request_sha256"] == plan_payload.get("messages_sha256"),
+            "model_run.request_sha256 与 plan.messages_sha256 不一致",
+        )
+        planning = capabilities.get("planning")
+        _require(isinstance(planning, dict), "capabilities.planning 无效")
+        _require(
+            planning.get("step_count") == plan_payload["step_count"],
+            "capabilities.planning.step_count 与 plan 不一致",
+        )
+        _require(
+            planning.get("tools_used") == plan_payload["tools_used"],
+            "capabilities.planning.tools_used 与 plan 不一致",
+        )
+        _require(
+            planning.get("tool_version") == TOOL_VERSION,
+            "capabilities.planning.tool_version 不匹配",
+        )
+        _require(
+            planning.get("tool_step_limit") == TOOL_STEP_LIMIT,
+            "capabilities.planning.tool_step_limit 不匹配",
+        )
+    else:
+        _require(plan_payload is None, "base 结果不能携带 plan")
+        _require(capabilities is None, "base 结果不能携带 capabilities")
+        _require(
+            run["request_sha256"] == request_payload_sha256(expected_hard_facts, run["model"]),
+            "base 结果 request_sha256 与原始输入不一致",
+        )
+
     sources = document["source_refs"]
     _require(isinstance(sources, list) and bool(sources), "source_refs 无效")
     for index, source in enumerate(sources):
@@ -281,17 +360,20 @@ def confirm_warning(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
             and isinstance(source.get("version"), str),
             f"source_refs[{index}] 无效",
         )
+    output_snapshot = _case_snapshot(document["model_output"])
     final = {
-        "schema_version": "0.3" if stage == "agent" else "0.2",
+        "schema_version": expected_schema,
         "case_id": case_id.strip(),
         "status": "confirmed",
         "stage": stage,
         "artifact_kind": ARTIFACT_KIND,
+        "model_task": MODEL_TASK,
         "input_sha256": input_sha,
-        "source_refs": sources,
-        "hard_facts": hard_facts,
-        "model_run": run,
-        "model_output": document["model_output"],
+        "input_case": _case_snapshot(input_case),
+        "source_refs": _case_snapshot(sources),
+        "hard_facts": _case_snapshot(expected_hard_facts),
+        "model_run": _case_snapshot(run),
+        "model_output": output_snapshot,
         "warning": normalized,
         "notice": (
             "本预警单由硬规则和运行时模型共同生成；触发条件、价格比例、交易日计数、"
@@ -300,10 +382,8 @@ def confirm_warning(document: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         ),
     }
     if stage == "agent":
-        final["plan"] = plan_payload
-        final["capabilities"] = document.get("capabilities") or _capability_ledger(
-            normalized, plan_payload
-        )
+        final["plan"] = _case_snapshot(plan_payload)
+        final["capabilities"] = _case_snapshot(capabilities)
     return save_warning(final)
 
 

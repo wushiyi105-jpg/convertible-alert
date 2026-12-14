@@ -13,12 +13,25 @@
     message.textContent = text;
   }
   function render(view) {
-    fields.configured.textContent = view.configured ? '已保存' : '未保存';
-    fields.base.textContent = view.base_url || '—';
-    fields.model.textContent = view.model || '—';
-    fields.key.textContent = view.key_mask || '未保存 Key';
+    const effective = view.effective_configured || view.configured;
+    fields.configured.textContent = effective
+      ? (view.configured ? '已保存（应用数据库）' : '外部环境已配置')
+      : '未配置';
+    const sourceLabel = { env: '（外部环境）', app: '（应用数据库）', mixed: '（混合来源）' };
+    fields.base.textContent = (view.effective_base_url || view.base_url || '—')
+      + (view.base_url_source === 'env' ? sourceLabel.env : '');
+    fields.model.textContent = (view.effective_model || view.model || '—')
+      + (view.model_source === 'env' ? sourceLabel.env : '');
+    if (view.key_source === 'env') {
+      fields.key.textContent = (view.effective_key_mask || '环境 Key') + '（外部环境）';
+    } else {
+      fields.key.textContent = view.key_mask || '未保存 Key';
+    }
     fields.updated.textContent = view.updated_at || '—';
-    fields.env.textContent = view.env_ready ? 'LLM_* 已注入' : '尚未注入进程环境';
+    const envNames = (view.env_fields || []).join('、');
+    fields.env.textContent = envNames
+      ? `环境优先：${envNames}（每次调用实时读取）`
+      : (effective ? '应用数据库设置（每次调用实时读取）' : '未配置');
     document.getElementById('base-url').value = view.base_url || '';
     document.getElementById('model').value = view.model || '';
   }

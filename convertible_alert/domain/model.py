@@ -35,8 +35,14 @@ def now_iso() -> str:
 
 
 def _config() -> dict[str, Any]:
-    base_url = os.getenv("LLM_BASE_URL", "").strip()
-    model = os.getenv("LLM_MODEL", "").strip()
+    # Resolve on every call: an app-owned settings save/clear must take effect
+    # immediately, while an explicit external LLM_* variable remains an operator
+    # override and is never overwritten by the app.
+    from convertible_alert.domain.ai_settings import effective_config
+
+    effective = effective_config()
+    base_url = effective["base_url"]
+    model = effective["model"]
     if not base_url or not model:
         raise ModelConfigError("未配置运行时模型：需要 LLM_BASE_URL 与 LLM_MODEL")
     parsed = urlparse(base_url)
@@ -51,9 +57,14 @@ def _config() -> dict[str, Any]:
     return {
         "base_url": base_url.rstrip("/"),
         "model": model,
-        "api_key": os.getenv("LLM_API_KEY", ""),
+        "api_key": effective["api_key"],
         "timeout": timeout,
         "host": parsed.netloc,
+        "source": effective["source"],
+        "env_fields": effective["env_fields"],
+        "base_url_source": effective["base_url_source"],
+        "model_source": effective["model_source"],
+        "key_source": effective["key_source"],
     }
 
 
@@ -62,7 +73,13 @@ def model_status() -> dict[str, Any]:
         cfg = _config()
     except ModelConfigError as exc:
         return {"configured": False, "reason": str(exc)}
-    return {"configured": True, "model": cfg["model"], "host": cfg["host"]}
+    return {
+        "configured": True,
+        "model": cfg["model"],
+        "host": cfg["host"],
+        "source": cfg["source"],
+        "env_fields": cfg["env_fields"],
+    }
 
 
 def _endpoint(base_url: str) -> str:
@@ -71,7 +88,9 @@ def _endpoint(base_url: str) -> str:
     return base_url + "/chat/completions"
 
 
-def _request_payload(hard_facts: dict[str, Any]) -> dict[str, Any]:
+def _request_payload(
+    hard_facts: dict[str, Any], model: str | None = None
+) -> dict[str, Any]:
     system = (
         "你是可转债公告条款事件预警助手，不做投资建议或交易推荐。只允许从 given issues 中"
         "选择要纳入正式预警单的事项；对 mapping 事项必须从该事项 clause_pool 中选择公告条款，"
@@ -97,7 +116,7 @@ def _request_payload(hard_facts: dict[str, Any]) -> dict[str, Any]:
         ),
     }
     return {
-        "model": _config()["model"],
+        "model": model or _config()["model"],
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [
@@ -105,6 +124,14 @@ def _request_payload(hard_facts: dict[str, Any]) -> dict[str, Any]:
             {"role": "user", "content": json.dumps(user, ensure_ascii=False, sort_keys=True)},
         ],
     }
+
+
+def request_payload_sha256(hard_facts: dict[str, Any], model: str) -> str:
+    """Recompute the deterministic base-model request digest for confirmation."""
+    payload = _request_payload(hard_facts, model)
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def _post_json(payload: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
@@ -433,5 +460,6 @@ __all__ = [
     "now_iso",
     "probe_model",
     "request_model_warning",
+    "request_payload_sha256",
     "validate_model_output",
 ]
