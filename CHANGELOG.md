@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 - 2026-12-15
+
+### 修复 L3 预演发现的行情来源绑定缺口
+
+- `EV_PUTBACK` 的 `source_id` 改为读取 `facts.market.source_id`，不再硬编码 `S2`；当行情来源配置为其他来源时，回售事件与对应证据现在能绑定到真实来源。
+- gap 候选补齐 `missing_element_labels`，Markdown 与 Web 的“缺口要素”不再为空。
+- 新增回归测试 `test_putback_event_uses_configured_market_source`，并扩展 gap 要素标签断言；覆盖行情来源改为 `S1` 且移除 `S2` 的场景。
+- 版本统一为 0.4.2；0.4.1 已发布内容不移动。
+
 ## 0.4.1 - 2026-12-14
 
 ### 修复 Codex CA-R1 / CA-R2 / CA-R3

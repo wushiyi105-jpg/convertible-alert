@@ -4,9 +4,9 @@ Single-bond clause-to-event mapping, gap detection, and trigger-risk verificatio
 
 ## Stage
 
-Stage B basic loop is implemented: deterministic price thresholds, trading-day counts, remaining maturity, clause pools, missing-clause candidates, and verification-risk candidates. A runtime OpenAI-compatible model selects clause mappings, gaps, and verification items, then supplies priority, reasoning, checks, and next actions. A user must explicitly confirm before the sheet is stored idempotently and exported as JSON/Markdown. CLI and Web can both accept a task, execute it, and return a result.
+Stage C is implemented: deterministic price thresholds, trading-day counts, remaining maturity, clause pools, missing-clause candidates, verification-risk candidates, six read-only tools, and a tool-then-final agent protocol. A runtime OpenAI-compatible model selects clause mappings, gaps, and verification items, then supplies priority, reasoning, checks, and next actions. A user must explicitly confirm before the sheet is stored idempotently and exported as JSON/Markdown. CLI and Web can both accept a task, execute it, and return a result; missing configuration, transport failures, invalid output, and tampered plans fail explicitly instead of creating a formal sheet.
 
-Stage C multi-page UI, four capabilities, container delivery, and the 85-point self-check are not started. This repository must not be marked as fully self-checked.
+The multi-page UI, BYOK settings, synthetic HTTP self-check, and 85-point batch self-check are documented in `docs/PAGES.md` and `docs/SELF_CHECK.md`. This repository is a batch deliverable awaiting unified review; it is not an L3 acceptance result.
 
 ## Core model task
 

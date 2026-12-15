@@ -1,7 +1,7 @@
 # 阶段 C 自检
 
 - 批次：`next40-20261210`；任务 `next40-03-convertible-alert-20261210`
-- 版本 0.4.1；CA-R1/CA-R2/CA-R3 第 3 轮修复；代码提交与同 SHA CI 以 `DOUBAO_FIX_REPORT.md` 为准
+- 版本 0.4.2；L3 预演修复回售事件行情来源绑定；代码提交与同 SHA CI 以 L3 案卷 `DOUBAO_REPORT.md` 为准
 - 最终文档提交与同 SHA CI 以报告为准（报告记录最终 SHA、run 与 JUnit）
 - 同 SHA CI：3.10 与 3.12 各 43 tests / 0 failures / 0 errors / 0 skipped
 - 自评：**85 / 100**

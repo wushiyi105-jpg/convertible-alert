@@ -68,12 +68,27 @@ def test_gap_and_risk_candidates_are_bound_to_clauses() -> None:
     assert gap["clause_pool"] == []
     assert gap["available_generic_clause_ids"] == ["C5"]
     assert "settlement" in gap["missing_elements"]
+    assert gap["missing_element_labels"] == ["到期日", "到期兑付安排", "摘牌与存续安排"]
     risk = issues["RISK_REVISION_BOARD"]
     assert risk["kind"] == "risk"
     assert risk["clause_id"] == "C2"
     assert risk["missing_elements"] == ["board_resolution"]
     assert risk["missing_element_labels"] == ["董事会决议程序"]
     assert issues["MAP_REVISION"]["specific_clause_ids"] == ["C2"]
+
+
+def test_putback_event_uses_configured_market_source() -> None:
+    case = sample()
+    case["facts"]["market"]["source_id"] = "S1"
+    case["sources"] = [source for source in case["sources"] if source["id"] != "S2"]
+    hard = build_draft(case)["hard_facts"]
+    putback = next(event for event in hard["events"] if event["event_id"] == "EV_PUTBACK")
+    assert putback["source_id"] == "S1"
+    evidence = next(
+        item for item in hard["evidence"] if item["ref"] == "E:EVENT:EV_PUTBACK"
+    )
+    assert evidence["source_id"] == "S1"
+    assert evidence["source_name"] == "合成可转债募集说明书条款摘录"
 
 
 def test_missing_sources_is_rejected() -> None:

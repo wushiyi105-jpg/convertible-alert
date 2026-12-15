@@ -345,7 +345,7 @@ def _events(bond: dict[str, Any]) -> list[dict[str, Any]]:
                 f"{ratio * 100:.1f}% / 阈值 70%；"
                 f"{bond['close_below_70_days']}/{bond['market_window']} 日低于阈值"
             ),
-            "source_id": "S2",
+            "source_id": bond["market_source_id"],
         },
         {
             "event_id": "EV_MATURITY",
@@ -522,6 +522,9 @@ def compute_hard_facts(case: dict[str, Any]) -> dict[str, Any]:
                     "clauses": [clause_map[clause_id] for clause_id in generic],
                     "required_elements": REQUIRED_ELEMENTS[event_id],
                     "missing_elements": REQUIRED_ELEMENTS[event_id],
+                    "missing_element_labels": [
+                        ELEMENT_LABELS[item] for item in REQUIRED_ELEMENTS[event_id]
+                    ],
                     "evidence_refs": refs,
                     "source_ids": sorted(set(ids)),
                     "sources": source_bundle(ids),
